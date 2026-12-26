@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Silsilah Keturunan Keluarga</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;display:flex;font:14px "Trebuchet MS",sans-serif;background:#bfe4fb;color:#3b2208}
+aside{width:310px;overflow:auto;padding:14px;background:#fbe3ad;border-right:5px solid #8a5421}
+main{flex:1;overflow:auto;min-width:0}
+h2{font:700 17px Georgia,serif;margin:14px 0 6px}
+label{display:block;margin:7px 0 2px;font-weight:700}
+input,select,textarea{width:100%;padding:7px;border:1px solid #a8722f;border-radius:6px;font:inherit;background:#fff;color:#222}
+button,.file{display:inline-block;margin:6px 3px 0 0;padding:8px 11px;border:0;border-radius:6px;background:#2f7d27;color:#fff;font:700 13px inherit;cursor:pointer}
+button.alt,.file{background:#8a5421}button.del{background:#b3261e}
+.file input{display:none}
+small{display:block;margin-top:4px}
+@media(max-width:760px){body{flex-direction:column;height:auto}aside{width:100%;border:0}main{height:75vh;flex:none}}
+@media print{@page{size:landscape;margin:6mm}aside{display:none}body{display:block;height:auto}main{overflow:visible;height:auto}svg{width:100%!important;height:auto!important;max-height:190mm}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<aside>
+  <label for="judul">Judul bagan</label><input id="judul">
+  <label for="sub">Subjudul</label><input id="sub">
+  <label for="moto">Kalimat bawah</label><input id="moto">
+
+  <h2>Data orang terpilih</h2>
+  <small>Klik kartu pada bagan untuk memilih.</small>
+  <label for="n">Nama</label><input id="n">
+  <label for="g">Jenis kelamin</label><select id="g"><option value="L">Laki-laki</option><option value="P">Perempuan</option></select>
+  <label for="l">Keterangan (misal: Kakek, Ibu, Lahir 1960)</label><input id="l">
+  <label for="f">Foto (opsional)</label><input id="f" type="file" accept="image/*">
+  <label for="sn">Nama pasangan (kosongkan jika belum ada)</label><input id="sn">
+  <label for="sf">Foto pasangan</label><input id="sf" type="file" accept="image/*">
+
+  <h2>Tambah anak</h2>
+  <textarea id="anak" rows="4" placeholder="Satu nama per baris, contoh:&#10;Ahmad (L)&#10;Siti (P)"></textarea>
+  <button id="tambah">Tambahkan anak</button>
+  <small>Tulis (L) atau (P) di belakang nama. Tanpa tanda dianggap laki-laki.</small>
+
+  <h2>Kelola</h2>
+  <button class="alt" id="leluhur">Tambah orang tua di puncak</button>
+  <button class="del" id="hapus">Hapus orang ini</button>
+
+  <h2>Tampilan dan simpan</h2>
+  <button class="alt" id="min">Perkecil</button><button class="alt" id="plus">Perbesar</button><button class="alt" id="pas">Pas layar</button>
+  <button id="png">Unduh gambar PNG</button><button id="cetak">Cetak / PDF</button>
+  <button class="alt" id="simpan">Unduh data</button><label class="file">Buka data<input id="buka" type="file" accept=".json"></label>
+  <button class="del" id="baru">Mulai dari kosong</button>
+  <small id="status"></small>
+</aside>
+<main id="m"></main>
+
+<script>
+const KEY='silsilah-v1', $=id=>document.getElementById(id);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const P=(n,g='L',l='',c=[],s='')=>({id:uid(),n,g,l,f:'',c,s:s?{n:s,f:''}:null});
+const contoh=()=>({judul:'Silsilah Keturunan Keluarga',sub:'Dari Buyut yang Jauh Hingga Sekarang',
+moto:'Keluarga adalah akar kehidupan, yang menyatukan kita sepanjang masa',
+root:P('Buyut Jauh','L','Pendiri keluarga',[P('Buyut','L','',[
+ P('Kakek','L','',[P('Ayah','L','',[P('Anak Pertama','L','',[P('Cucu Pertama')]),P('Anak Kedua','P')],'Ibu')],'Nenek'),
+ P('Paman','L','',[P('Anak Ketiga','L')],'Bibi')],'Buyutah')])});
+let D, sel, zoom=1, W=0, H=0;
+try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!valid(D))D=contoh();
+sel=D.root.id;
+
+function valid(d){const ok=p=>p&&typeof p.n==='string'&&Array.isArray(p.c)&&p.c.every(ok);return !!(d&&ok(d.root))}
+function simpanLokal(){try{localStorage.setItem(KEY,JSON.stringify(D));$('status').textContent='Tersimpan otomatis di perangkat ini.'}catch(e){$('status').textContent='Penyimpanan otomatis gagal. Gunakan "Unduh data".'}}
+function find(p,id,par=null){if(p.id===id)return{p,par};for(const c of p.c){const r=find(c,id,p);if(r)return r}return null}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+const CW=136,CH=152,GAP=24,LV=215;
+const own=p=>p.s?CW*2+12:CW;
+function ukur(p){const kids=p.c.reduce((a,c)=>a+ukur(c),0)+GAP*Math.max(0,p.c.length-1);p._k=kids;return p._w=Math.max(own(p),kids)}
+
+function avatar(x,y,g,f,gen,id){
+  let s=`<circle cx="${x}" cy="${y}" r="44" fill="#52b7ee" stroke="#e7b552" stroke-width="7"/>`;
+  if(f&&String(f).startsWith('data:image/'))return s+`<clipPath id="${id}"><circle cx="${x}" cy="${y}" r="40"/></clipPath><image href="${esc(f)}" x="${x-40}" y="${y-40}" width="80" height="80" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/>`;
+  const baju=['#5b4636','#2b4a63','#26282c','#1e6fc0','#2f8f46','#c73a32'][Math.min(gen,5)], hijab=gen<3?'#fff':['#ec5fa4','#8e55c7','#f2bd18'][gen%3];
+  s+=`<path d="M${x-28} ${y+31}Q${x} ${y-2} ${x+28} ${y+31}Q${x} ${y+50} ${x-28} ${y+31}Z" fill="${g==='P'?hijab:baju}"/>`;
+  if(g==='P')s+=`<path d="M${x-26} ${y+25}Q${x-27} ${y-35} ${x} ${y-35}Q${x+27} ${y-35} ${x+26} ${y+25}Z" fill="${hijab}" stroke="#0002"/>`;
+  s+=`<ellipse cx="${x}" cy="${y-6}" rx="17" ry="20" fill="#e8b287"/><g fill="#3b2208"><circle cx="${x-7}" cy="${y-8}" r="2.3"/><circle cx="${x+7}" cy="${y-8}" r="2.3"/></g><path d="M${x-6} ${y+4}q6 5 12 0" fill="none" stroke="#8a3b24" stroke-width="2"/>`;
+  if(g!=='P')s+=`<path d="M${x-18} ${y-14}L${x-17} ${y-31}Q${x} ${y-38} ${x+17} ${y-31}L${x+18} ${y-14}Q${x} ${y-24} ${x-18} ${y-14}Z" fill="${gen?'#181818':'#eee'}"/>`;
+  if(g!=='P'&&!gen)s+=`<path d="M${x-13} ${y+2}Q${x} ${y+38} ${x+13} ${y+2}Q${x} ${y+14} ${x-13} ${y+2}Z" fill="#eee"/>`;
+  return s;
+}
+function teks(t,x,y,size,max,extra=''){
+  const fit=String(t).length*size*.56>max?`textLength="${max}" lengthAdjust="spacingAndGlyphs"`:'';
+  return `<text x="${x}" y="${y}" text-anchor="middle" font-family="Georgia,serif" font-size="${size}" ${fit} ${extra}>${esc(t)}</text>`;
+}
+function kartu(p,x,y,gen,n,g,f,ket,key){
+  const pilih=p.id===sel;
+  return `<g data-id="${esc(p.id)}" style="cursor:pointer">${avatar(x,y+46,g,f,gen,'k'+key)}<rect x="${x-CW/2}" y="${y+88}" width="${CW}" height="62" rx="9" fill="#ffe6a6" stroke="${pilih?'#d6231c':'#a8661f'}" stroke-width="${pilih?5:2.5}"/>${teks(n,x,y+110,16,CW-14,'font-weight="bold" fill="#3b2208"')}${teks(ket||'',x,y+127,11,CW-14,'fill="#3b2208"')}${teks('(Generasi ke-'+(gen+1)+')',x,y+142,11,CW-14,'fill="#3b2208"')}</g>`;
+}
+
+function gambar(){
+  let garis='',isi='',daun='',n=0,maxGen=0;
+  ukur(D.root);
+  const total=Math.max(D.root._w+80,900), top=165;
+  (function taruh(p,left,gen){
+    maxGen=Math.max(maxGen,gen);
+    const cx=left+p._w/2,y=top+gen*LV,k=n++;
+    daun+=`<ellipse cx="${cx}" cy="${y+70}" rx="${own(p)/2+45}" ry="115" fill="${k%2?'#4f9e28':'#63b32e'}"/>`;
+    if(p.s){
+      garis+=`M${cx-20} ${y+120}H${cx+20}`;
+      isi+=kartu(p,cx-74,y,gen,p.n,p.g,p.f,p.l,k+'a')+kartu(p,cx+74,y,gen,p.s.n,p.g==='L'?'P':'L',p.s.f,'Pasangan',k+'b');
+    }else isi+=kartu(p,cx,y,gen,p.n,p.g,p.f,p.l,k+'a');
+    let x=cx-p._k/2;
+    const titik=p.c.map(c=>{const a=x+c._w/2-(c.s?74:0);taruh(c,x,gen+1);x+=c._w+GAP;return a});
+    if(titik.length){
+      const tengah=y+185, dari=p.s?y+120:y+150;
+      garis+=`M${cx} ${dari}V${tengah}M${Math.min(cx,...titik)} ${tengah}H${Math.max(cx,...titik)}`;
+      titik.forEach(a=>garis+=`M${a} ${tengah}V${y+LV+8}`);
+    }
+  })(D.root,(total-D.root._w)/2,0);
+  W=total;H=top+maxGen*LV+270;
+  const mid=W/2;
+  const papan=(y,h,w)=>`<rect x="${mid-w/2}" y="${y}" width="${w}" height="${h}" rx="18" fill="#f8d084" stroke="#8a5421" stroke-width="6"/>`;
+  $('m').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W*zoom}" height="${H*zoom}">
+<rect width="${W}" height="${H}" fill="#bfe4fb"/><path d="M0 ${H}V${H-120}Q${W*.25} ${H-190} ${W*.5} ${H-110}T${W} ${H-130}V${H}Z" fill="#8cc63f"/>
+<path d="M${mid-90} ${H-80}Q${mid-20} ${H-150} ${mid-32} ${top+180}L${mid+32} ${top+180}Q${mid+20} ${H-150} ${mid+90} ${H-80}Z" fill="#8a5421"/>
+${daun}<path d="${garis}" fill="none" stroke="#f6cf7a" stroke-width="6" stroke-linejoin="round"/>${isi}
+${papan(18,115,760)}${teks(D.judul,mid,70,40,710,'font-weight="bold" fill="#2b1704"')}${teks(D.sub,mid,110,23,710,'font-style="italic" fill="#2b1704"')}
+${papan(H-72,52,820)}${teks(D.moto,mid,H-39,20,780,'font-style="italic" font-weight="bold" fill="#2b1704"')}</svg>`;
+}
+function isiForm(){
+  const {p}=find(D.root,sel);
+  for(const k of ['judul','sub','moto'])$(k).value=D[k]||'';
+  $('n').value=p.n;$('g').value=p.g;$('l').value=p.l||'';$('sn').value=p.s?p.s.n:'';
+  $('f').value=$('sf').value='';
+}
+function update(){gambar();simpanLokal()}
+function skala(z){zoom=Math.min(2,Math.max(.08,z));const s=$('m').firstElementChild;s.setAttribute('width',W*zoom);s.setAttribute('height',H*zoom)}
+const pas=()=>skala(Math.min(1,$('m').clientWidth/W,$('m').clientHeight/H));
+
+$('m').onclick=e=>{const g=e.target.closest('[data-id]');if(g){sel=g.getAttribute('data-id');isiForm();gambar()}};
+for(const k of ['judul','sub','moto'])$(k).oninput=e=>{D[k]=e.target.value;update()};
+for(const k of ['n','g','l'])$(k).oninput=e=>{find(D.root,sel).p[k]=e.target.value;update()};
+$('sn').oninput=e=>{const p=find(D.root,sel).p,v=e.target.value;p.s=v?{n:v,f:p.s?p.s.f:''}:null;update()};
+function foto(input,set){
+  input.onchange=()=>{const file=input.files[0];if(!file)return;const id=sel,img=new Image(),url=URL.createObjectURL(file);
+    img.onload=()=>{const c=document.createElement('canvas'),s=Math.min(img.width,img.height);c.width=c.height=160;
+      c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,160,160);URL.revokeObjectURL(url);
+      const r=find(D.root,id);if(r){set(r.p,c.toDataURL('image/jpeg',.8));update()}};
+    img.onerror=()=>alert('File ini bukan gambar yang bisa dibaca.');img.src=url};
+}
+foto($('f'),(p,d)=>p.f=d);
+foto($('sf'),(p,d)=>{if(p.s)p.s.f=d;else alert('Isi nama pasangan terlebih dahulu.')});
+$('tambah').onclick=()=>{
+  const baris=$('anak').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  if(!baris.length)return alert('Tulis dulu nama anak, satu per baris.');
+  const p=find(D.root,sel).p;
+  baris.forEach(b=>{const m=b.match(/\(\s*([lp])\s*\)$/i);p.c.push(P(m?b.slice(0,m.index).trim():b,m?m[1].toUpperCase():'L'))});
+  $('anak').value='';update();
+};
+$('leluhur').onclick=()=>{D.root=P('Nama leluhur','L','',[D.root]);sel=D.root.id;isiForm();update();$('n').select()};
+$('hapus').onclick=()=>{
+  const {p,par}=find(D.root,sel);
+  if(!par)return alert('Orang di puncak tidak bisa dihapus. Ubah namanya, atau pakai "Mulai dari kosong".');
+  if(!confirm('Hapus '+p.n+' beserta seluruh keturunannya?'))return;
+  par.c=par.c.filter(c=>c!==p);sel=par.id;isiForm();update();
+};
+$('baru').onclick=()=>{if(!confirm('Hapus semua data dan mulai dari kosong?'))return;D.root=P('Nama leluhur');sel=D.root.id;isiForm();update();pas()};
+$('plus').onclick=()=>skala(zoom*1.25);$('min').onclick=()=>skala(zoom/1.25);$('pas').onclick=pas;$('cetak').onclick=()=>print();
+function unduh(blob,nama){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nama;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+$('simpan').onclick=()=>unduh(new Blob([JSON.stringify(D,(k,v)=>k[0]==='_'?undefined:v)],{type:'application/json'}),'data-silsilah.json');
+$('buka').onchange=async e=>{
+  try{const d=JSON.parse(await e.target.files[0].text());if(!valid(d))throw 0;D=d;sel=D.root.id;isiForm();update();pas()}
+  catch(x){alert('Berkas data tidak bisa dibuka. Pilih berkas dari tombol "Unduh data".')}
+  e.target.value='';
+};
+$('png').onclick=()=>{
+  const s=$('m').firstElementChild.cloneNode(true);s.setAttribute('width',W);s.setAttribute('height',H);
+  const img=new Image();
+  img.onload=()=>{const k=Math.min(2,12000/W,12000/H,Math.sqrt(4e7/(W*H))),c=document.createElement('canvas');
+    c.width=W*k;c.height=H*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    c.toBlob(b=>b?unduh(b,'silsilah-keluarga.png'):alert('Bagan terlalu besar untuk dijadikan gambar. Gunakan Cetak / PDF.'))};
+  img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(s));
+};
+isiForm();gambar();pas();
+if(zoom<.45)skala(.45);
+</script>
+</body>
+</html>

@@ -32,8 +32,13 @@ small{display:block;margin-top:4px}
   <label for="g">Jenis kelamin</label><select id="g"><option value="L">Laki-laki</option><option value="P">Perempuan</option></select>
   <label for="l">Keterangan (misal: Kakek, Ibu, Lahir 1960)</label><input id="l">
   <label for="f">Foto (opsional)</label><input id="f" type="file" accept="image/*">
-  <label for="sn">Nama pasangan (kosongkan jika belum ada)</label><input id="sn">
-  <label for="sf">Foto pasangan</label><input id="sf" type="file" accept="image/*">
+
+  <h2 id="jp">Tambah istri</h2>
+  <small id="ket"></small>
+  <label for="sn" id="ln">Nama istri</label><input id="sn">
+  <label for="sl">Keterangan (opsional)</label><input id="sl">
+  <label for="sf">Foto (opsional)</label><input id="sf" type="file" accept="image/*">
+  <button id="pasang">Tambah istri</button><button class="del" id="cerai">Hapus istri</button>
 
   <h2>Tambah anak</h2>
   <textarea id="anak" rows="4" placeholder="Satu nama per baris, contoh:&#10;Ahmad (L)&#10;Siti (P)"></textarea>
@@ -106,7 +111,7 @@ function gambar(){
     daun+=`<ellipse cx="${cx}" cy="${y+70}" rx="${own(p)/2+45}" ry="115" fill="${k%2?'#4f9e28':'#63b32e'}"/>`;
     if(p.s){
       garis+=`M${cx-20} ${y+120}H${cx+20}`;
-      isi+=kartu(p,cx-74,y,gen,p.n,p.g,p.f,p.l,k+'a')+kartu(p,cx+74,y,gen,p.s.n,p.g==='L'?'P':'L',p.s.f,'Pasangan',k+'b');
+      isi+=kartu(p,cx-74,y,gen,p.n,p.g,p.f,p.l,k+'a')+kartu(p,cx+74,y,gen,p.s.n,p.g==='L'?'P':'L',p.s.f,p.s.l||(p.g==='L'?'Istri':'Suami'),k+'b');
     }else isi+=kartu(p,cx,y,gen,p.n,p.g,p.f,p.l,k+'a');
     let x=cx-p._k/2;
     const titik=p.c.map(c=>{const a=x+c._w/2-(c.s?74:0);taruh(c,x,gen+1);x+=c._w+GAP;return a});
@@ -129,8 +134,16 @@ ${papan(H-72,52,820)}${teks(D.moto,mid,H-39,20,780,'font-style="italic" font-wei
 function isiForm(){
   const {p}=find(D.root,sel);
   for(const k of ['judul','sub','moto'])$(k).value=D[k]||'';
-  $('n').value=p.n;$('g').value=p.g;$('l').value=p.l||'';$('sn').value=p.s?p.s.n:'';
+  $('n').value=p.n;$('g').value=p.g;$('l').value=p.l||'';$('sn').value=p.s?p.s.n:'';$('sl').value=p.s?p.s.l||'':'';menuPasangan(p);
   $('f').value=$('sf').value='';
+}
+function menuPasangan(p){
+  const j=p.g==='L'?'istri':'suami';
+  $('jp').textContent=(p.s?'Ubah ':'Tambah ')+j;
+  $('ket').textContent='Untuk: '+p.n;
+  $('ln').textContent='Nama '+j;
+  $('pasang').textContent=(p.s?'Simpan ':'Tambah ')+j;
+  $('cerai').textContent='Hapus '+j;$('cerai').hidden=!p.s;
 }
 function update(){gambar();simpanLokal()}
 function skala(z){zoom=Math.min(2,Math.max(.08,z));const s=$('m').firstElementChild;s.setAttribute('width',W*zoom);s.setAttribute('height',H*zoom)}
@@ -138,17 +151,26 @@ const pas=()=>skala(Math.min(1,$('m').clientWidth/W,$('m').clientHeight/H));
 
 $('m').onclick=e=>{const g=e.target.closest('[data-id]');if(g){sel=g.getAttribute('data-id');isiForm();gambar()}};
 for(const k of ['judul','sub','moto'])$(k).oninput=e=>{D[k]=e.target.value;update()};
-for(const k of ['n','g','l'])$(k).oninput=e=>{find(D.root,sel).p[k]=e.target.value;update()};
-$('sn').oninput=e=>{const p=find(D.root,sel).p,v=e.target.value;p.s=v?{n:v,f:p.s?p.s.f:''}:null;update()};
+for(const k of ['n','g','l'])$(k).oninput=e=>{const p=find(D.root,sel).p;p[k]=e.target.value;menuPasangan(p);update()};
+function kecilkan(file,jadi){
+  const img=new Image(),url=URL.createObjectURL(file);
+  img.onload=()=>{const c=document.createElement('canvas'),s=Math.min(img.width,img.height);c.width=c.height=160;
+    c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,160,160);URL.revokeObjectURL(url);jadi(c.toDataURL('image/jpeg',.8))};
+  img.onerror=()=>alert('File ini bukan gambar yang bisa dibaca.');img.src=url;
+}
 function foto(input,set){
-  input.onchange=()=>{const file=input.files[0];if(!file)return;const id=sel,img=new Image(),url=URL.createObjectURL(file);
-    img.onload=()=>{const c=document.createElement('canvas'),s=Math.min(img.width,img.height);c.width=c.height=160;
-      c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,160,160);URL.revokeObjectURL(url);
-      const r=find(D.root,id);if(r){set(r.p,c.toDataURL('image/jpeg',.8));update()}};
-    img.onerror=()=>alert('File ini bukan gambar yang bisa dibaca.');img.src=url};
+  input.onchange=()=>{const file=input.files[0],id=sel;if(file)kecilkan(file,d=>{const r=find(D.root,id);if(r){set(r.p,d);update()}})};
 }
 foto($('f'),(p,d)=>p.f=d);
-foto($('sf'),(p,d)=>{if(p.s)p.s.f=d;else alert('Isi nama pasangan terlebih dahulu.')});
+$('pasang').onclick=()=>{
+  const p=find(D.root,sel).p,n=$('sn').value.trim();
+  if(!n){alert('Tulis dulu namanya.');return $('sn').focus()}
+  const file=$('sf').files[0];
+  p.s={n,l:$('sl').value.trim(),f:p.s?p.s.f:''};
+  const selesai=()=>{isiForm();update()};
+  if(file)kecilkan(file,d=>{p.s.f=d;selesai()});else selesai();
+};
+$('cerai').onclick=()=>{const p=find(D.root,sel).p;if(!confirm('Hapus '+p.s.n+' dari bagan? Anak-anak tetap ada.'))return;p.s=null;isiForm();update()};
 $('tambah').onclick=()=>{
   const baris=$('anak').value.split('\n').map(s=>s.trim()).filter(Boolean);
   if(!baris.length)return alert('Tulis dulu nama anak, satu per baris.');

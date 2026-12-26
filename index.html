@@ -31,16 +31,19 @@ small{display:block;margin-top:4px}
   <label for="n">Nama</label><input id="n">
   <label for="g">Jenis kelamin</label><select id="g"><option value="L">Laki-laki</option><option value="P">Perempuan</option></select>
   <label for="l">Keterangan (misal: Kakek, Ibu, Lahir 1960)</label><input id="l">
+  <div id="bo"><label for="o" id="lo">Anak dari</label><select id="o"></select></div>
   <label for="f">Foto (opsional)</label><input id="f" type="file" accept="image/*">
 
-  <h2 id="jp">Tambah istri</h2>
+  <h2 id="jp">Menu istri</h2>
   <small id="ket"></small>
+  <label for="ps">Pilih</label><select id="ps"></select>
   <label for="sn" id="ln">Nama istri</label><input id="sn">
   <label for="sl">Keterangan (opsional)</label><input id="sl">
   <label for="sf">Foto (opsional)</label><input id="sf" type="file" accept="image/*">
   <button id="pasang">Tambah istri</button><button class="del" id="cerai">Hapus istri</button>
 
   <h2>Tambah anak</h2>
+  <label for="ao">Anak dari</label><select id="ao"></select>
   <textarea id="anak" rows="4" placeholder="Satu nama per baris, contoh:&#10;Ahmad (L)&#10;Siti (P)"></textarea>
   <button id="tambah">Tambahkan anak</button>
   <small>Tulis (L) atau (P) di belakang nama. Tanpa tanda dianggap laki-laki.</small>
@@ -61,7 +64,7 @@ small{display:block;margin-top:4px}
 <script>
 const KEY='silsilah-v1', $=id=>document.getElementById(id);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const P=(n,g='L',l='',c=[],s='')=>({id:uid(),n,g,l,f:'',c,s:s?{n:s,f:''}:null});
+const P=(n,g='L',l='',c=[],s='')=>({id:uid(),n,g,l,f:'',c,s:s?[{id:uid(),n:s,f:''}]:[]});
 const contoh=()=>({judul:'Silsilah Keturunan Keluarga',sub:'Dari Buyut yang Jauh Hingga Sekarang',
 moto:'Keluarga adalah akar kehidupan, yang menyatukan kita sepanjang masa',
 root:P('Buyut Jauh','L','Pendiri keluarga',[P('Buyut','L','',[
@@ -70,15 +73,24 @@ root:P('Buyut Jauh','L','Pendiri keluarga',[P('Buyut','L','',[
 let D, sel, zoom=1, W=0, H=0;
 try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!valid(D))D=contoh();
+normal(D.root);
 sel=D.root.id;
 
 function valid(d){const ok=p=>p&&typeof p.n==='string'&&Array.isArray(p.c)&&p.c.every(ok);return !!(d&&ok(d.root))}
+function normal(p){
+  if(!Array.isArray(p.s)){p.s=p.s?[{id:uid(),...p.s}]:[];if(p.s.length)p.c.forEach(c=>c.o=p.s[0].id)}
+  else if(p.s.length===1)p.c.forEach(c=>{if(c.o===undefined)c.o=p.s[0].id});
+  p.c.forEach(normal);
+}
 function simpanLokal(){try{localStorage.setItem(KEY,JSON.stringify(D));$('status').textContent='Tersimpan otomatis di perangkat ini.'}catch(e){$('status').textContent='Penyimpanan otomatis gagal. Gunakan "Unduh data".'}}
 function find(p,id,par=null){if(p.id===id)return{p,par};for(const c of p.c){const r=find(c,id,p);if(r)return r}return null}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 
 const CW=136,CH=152,GAP=24,LV=215;
-const own=p=>p.s?CW*2+12:CW;
+const own=p=>(p.s.length+1)*(CW+12)-12;
+const WARNA=['#f6cf7a','#ff8fc4','#7fd4ff','#ffffff','#ffa04d'];
+const sebutan=p=>p.g==='L'?'Istri':'Suami';
+const urut=p=>{const no=c=>p.s.findIndex(x=>x.id===c.o);return [...p.c].sort((a,b)=>no(a)-no(b))};
 function ukur(p){const kids=p.c.reduce((a,c)=>a+ukur(c),0)+GAP*Math.max(0,p.c.length-1);p._k=kids;return p._w=Math.max(own(p),kids)}
 
 function avatar(x,y,g,f,gen,id){
@@ -96,30 +108,33 @@ function teks(t,x,y,size,max,extra=''){
   const fit=String(t).length*size*.56>max?`textLength="${max}" lengthAdjust="spacingAndGlyphs"`:'';
   return `<text x="${x}" y="${y}" text-anchor="middle" font-family="Georgia,serif" font-size="${size}" ${fit} ${extra}>${esc(t)}</text>`;
 }
-function kartu(p,x,y,gen,n,g,f,ket,key){
+function kartu(p,x,y,gen,n,g,f,ket,key,sp=''){
   const pilih=p.id===sel;
-  return `<g data-id="${esc(p.id)}" style="cursor:pointer">${avatar(x,y+46,g,f,gen,'k'+key)}<rect x="${x-CW/2}" y="${y+88}" width="${CW}" height="62" rx="9" fill="#ffe6a6" stroke="${pilih?'#d6231c':'#a8661f'}" stroke-width="${pilih?5:2.5}"/>${teks(n,x,y+110,16,CW-14,'font-weight="bold" fill="#3b2208"')}${teks(ket||'',x,y+127,11,CW-14,'fill="#3b2208"')}${teks('(Generasi ke-'+(gen+1)+')',x,y+142,11,CW-14,'fill="#3b2208"')}</g>`;
+  return `<g data-id="${esc(p.id)}" data-sp="${esc(sp)}" style="cursor:pointer">${avatar(x,y+46,g,f,gen,'k'+key)}<rect x="${x-CW/2}" y="${y+88}" width="${CW}" height="62" rx="9" fill="#ffe6a6" stroke="${pilih?'#d6231c':'#a8661f'}" stroke-width="${pilih?5:2.5}"/>${teks(n,x,y+110,16,CW-14,'font-weight="bold" fill="#3b2208"')}${teks(ket||'',x,y+127,11,CW-14,'fill="#3b2208"')}${teks('(Generasi ke-'+(gen+1)+')',x,y+142,11,CW-14,'fill="#3b2208"')}</g>`;
 }
 
 function gambar(){
-  let garis='',isi='',daun='',n=0,maxGen=0;
+  let garis='',cabang='',isi='',daun='',n=0,maxGen=0;
   ukur(D.root);
   const total=Math.max(D.root._w+80,900), top=165;
   (function taruh(p,left,gen){
     maxGen=Math.max(maxGen,gen);
     const cx=left+p._w/2,y=top+gen*LV,k=n++;
     daun+=`<ellipse cx="${cx}" cy="${y+70}" rx="${own(p)/2+45}" ry="115" fill="${k%2?'#4f9e28':'#63b32e'}"/>`;
-    if(p.s){
-      garis+=`M${cx-20} ${y+120}H${cx+20}`;
-      isi+=kartu(p,cx-74,y,gen,p.n,p.g,p.f,p.l,k+'a')+kartu(p,cx+74,y,gen,p.s.n,p.g==='L'?'P':'L',p.s.f,p.s.l||(p.g==='L'?'Istri':'Suami'),k+'b');
-    }else isi+=kartu(p,cx,y,gen,p.n,p.g,p.f,p.l,k+'a');
+    const kiri=cx-own(p)/2+CW/2, px=i=>kiri+(i+1)*(CW+12), banyak=p.s.length;
+    if(banyak)garis+=`M${kiri} ${y+120}H${px(banyak-1)}`;
+    isi+=kartu(p,kiri,y,gen,p.n,p.g,p.f,p.l,k+'a');
+    p.s.forEach((m,i)=>isi+=kartu(p,px(i),y,gen,m.n,p.g==='L'?'P':'L',m.f,m.l||sebutan(p)+(banyak>1?' ke-'+(i+1):''),k+'s'+i,m.id));
     let x=cx-p._k/2;
-    const titik=p.c.map(c=>{const a=x+c._w/2-(c.s?74:0);taruh(c,x,gen+1);x+=c._w+GAP;return a});
-    if(titik.length){
-      const tengah=y+185, dari=p.s?y+120:y+150;
-      garis+=`M${cx} ${dari}V${tengah}M${Math.min(cx,...titik)} ${tengah}H${Math.max(cx,...titik)}`;
-      titik.forEach(a=>garis+=`M${a} ${tengah}V${y+LV+8}`);
-    }
+    const anak=urut(p), titik=anak.map(c=>{const a=x+c._w/2-own(c)/2+CW/2;taruh(c,x,gen+1);x+=c._w+GAP;return a});
+    [null,...p.s].forEach((m,j)=>{
+      const t=titik.filter((_,i)=>(p.s.find(q=>q.id===anak[i].o)||null)===m);
+      if(!t.length)return;
+      const i=j-1, dari=banyak===1&&m?(kiri+px(0))/2:m?px(i):kiri, mulai=banyak===1&&m?y+120:y+150;
+      const tengah=y+(banyak>1?160+(j%5)*11:185);
+      const d=`M${dari} ${mulai}V${tengah}M${Math.min(dari,...t)} ${tengah}H${Math.max(dari,...t)}`+t.map(a=>`M${a} ${tengah}V${y+LV+8}`).join('');
+      cabang+=`<path d="${d}" fill="none" stroke="${WARNA[banyak>1&&m?i%5:0]}" stroke-width="5" stroke-linejoin="round"/>`;
+    });
   })(D.root,(total-D.root._w)/2,0);
   W=total;H=top+maxGen*LV+270;
   const mid=W/2;
@@ -127,29 +142,37 @@ function gambar(){
   $('m').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W*zoom}" height="${H*zoom}">
 <rect width="${W}" height="${H}" fill="#bfe4fb"/><path d="M0 ${H}V${H-120}Q${W*.25} ${H-190} ${W*.5} ${H-110}T${W} ${H-130}V${H}Z" fill="#8cc63f"/>
 <path d="M${mid-90} ${H-80}Q${mid-20} ${H-150} ${mid-32} ${top+180}L${mid+32} ${top+180}Q${mid+20} ${H-150} ${mid+90} ${H-80}Z" fill="#8a5421"/>
-${daun}<path d="${garis}" fill="none" stroke="#f6cf7a" stroke-width="6" stroke-linejoin="round"/>${isi}
+${daun}<path d="${garis}" fill="none" stroke="#f6cf7a" stroke-width="6" stroke-linejoin="round"/>${cabang}${isi}
 ${papan(18,115,760)}${teks(D.judul,mid,70,40,710,'font-weight="bold" fill="#2b1704"')}${teks(D.sub,mid,110,23,710,'font-style="italic" fill="#2b1704"')}
 ${papan(H-72,52,820)}${teks(D.moto,mid,H-39,20,780,'font-style="italic" font-weight="bold" fill="#2b1704"')}</svg>`;
 }
-function isiForm(){
-  const {p}=find(D.root,sel);
+function isiForm(sp=''){
+  const {p,par}=find(D.root,sel);
   for(const k of ['judul','sub','moto'])$(k).value=D[k]||'';
-  $('n').value=p.n;$('g').value=p.g;$('l').value=p.l||'';$('sn').value=p.s?p.s.n:'';$('sl').value=p.s?p.s.l||'':'';menuPasangan(p);
-  $('f').value=$('sf').value='';
+  $('n').value=p.n;$('g').value=p.g;$('l').value=p.l||'';$('f').value='';
+  $('bo').hidden=!(par&&par.s.length);
+  if(par){$('lo').textContent='Anak dari '+par.n+' dengan';pilihan($('o'),par,p.o)}
+  $('ao').innerHTML='';menuPasangan(p,sp);
 }
-function menuPasangan(p){
-  const j=p.g==='L'?'istri':'suami';
-  $('jp').textContent=(p.s?'Ubah ':'Tambah ')+j;
-  $('ket').textContent='Untuk: '+p.n;
-  $('ln').textContent='Nama '+j;
-  $('pasang').textContent=(p.s?'Simpan ':'Tambah ')+j;
-  $('cerai').textContent='Hapus '+j;$('cerai').hidden=!p.s;
+function pilihan(el,p,nilai){
+  el.innerHTML=p.s.map((m,i)=>`<option value="${esc(m.id)}">${sebutan(p)} ke-${i+1}: ${esc(m.n)}</option>`).join('')+'<option value="">Tidak ditentukan</option>';
+  el.value=p.s.some(m=>m.id===nilai)?nilai:'';
+}
+function menuPasangan(p,id=''){
+  const j=sebutan(p).toLowerCase();
+  $('jp').textContent='Menu '+j;$('ket').textContent='Untuk: '+p.n+' (jumlah '+j+': '+p.s.length+')';
+  $('ps').innerHTML=`<option value="">+ Tambah ${j} baru</option>`+p.s.map((m,i)=>`<option value="${esc(m.id)}">${sebutan(p)} ke-${i+1}: ${esc(m.n)}</option>`).join('');
+  $('ps').value=id;
+  const m=p.s.find(q=>q.id===id);
+  $('ln').textContent='Nama '+j;$('sn').value=m?m.n:'';$('sl').value=m?m.l||'':'';$('sf').value='';
+  $('pasang').textContent=(m?'Simpan ':'Tambah ')+j;$('cerai').textContent='Hapus '+j;$('cerai').hidden=!m;
+  pilihan($('ao'),p,$('ao').value||(p.s[0]||{}).id);
 }
 function update(){gambar();simpanLokal()}
 function skala(z){zoom=Math.min(2,Math.max(.08,z));const s=$('m').firstElementChild;s.setAttribute('width',W*zoom);s.setAttribute('height',H*zoom)}
 const pas=()=>skala(Math.min(1,$('m').clientWidth/W,$('m').clientHeight/H));
 
-$('m').onclick=e=>{const g=e.target.closest('[data-id]');if(g){sel=g.getAttribute('data-id');isiForm();gambar()}};
+$('m').onclick=e=>{const g=e.target.closest('[data-id]');if(g){sel=g.getAttribute('data-id');isiForm(g.getAttribute('data-sp'));gambar()}};
 for(const k of ['judul','sub','moto'])$(k).oninput=e=>{D[k]=e.target.value;update()};
 for(const k of ['n','g','l'])$(k).oninput=e=>{const p=find(D.root,sel).p;p[k]=e.target.value;menuPasangan(p);update()};
 function kecilkan(file,jadi){
@@ -162,23 +185,32 @@ function foto(input,set){
   input.onchange=()=>{const file=input.files[0],id=sel;if(file)kecilkan(file,d=>{const r=find(D.root,id);if(r){set(r.p,d);update()}})};
 }
 foto($('f'),(p,d)=>p.f=d);
+$('ps').onchange=()=>menuPasangan(find(D.root,sel).p,$('ps').value);
+$('o').onchange=()=>{find(D.root,sel).p.o=$('o').value;update()};
 $('pasang').onclick=()=>{
   const p=find(D.root,sel).p,n=$('sn').value.trim();
   if(!n){alert('Tulis dulu namanya.');return $('sn').focus()}
   const file=$('sf').files[0];
-  p.s={n,l:$('sl').value.trim(),f:p.s?p.s.f:''};
-  const selesai=()=>{isiForm();update()};
-  if(file)kecilkan(file,d=>{p.s.f=d;selesai()});else selesai();
+  let m=p.s.find(q=>q.id===$('ps').value);
+  const baru=!m;
+  if(baru){m={id:uid(),f:''};p.s.push(m)}
+  m.n=n;m.l=$('sl').value.trim();
+  const selesai=()=>{isiForm(baru?'':m.id);update()};
+  if(file)kecilkan(file,d=>{m.f=d;selesai()});else selesai();
 };
-$('cerai').onclick=()=>{const p=find(D.root,sel).p;if(!confirm('Hapus '+p.s.n+' dari bagan? Anak-anak tetap ada.'))return;p.s=null;isiForm();update()};
+$('cerai').onclick=()=>{
+  const p=find(D.root,sel).p,m=p.s.find(q=>q.id===$('ps').value);
+  if(!m||!confirm('Hapus '+m.n+' dari bagan? Anak-anaknya tetap ada.'))return;
+  p.s=p.s.filter(q=>q!==m);p.c.forEach(c=>{if(c.o===m.id)c.o=''});isiForm();update();
+};
 $('tambah').onclick=()=>{
   const baris=$('anak').value.split('\n').map(s=>s.trim()).filter(Boolean);
   if(!baris.length)return alert('Tulis dulu nama anak, satu per baris.');
   const p=find(D.root,sel).p;
-  baris.forEach(b=>{const m=b.match(/\(\s*([lp])\s*\)$/i);p.c.push(P(m?b.slice(0,m.index).trim():b,m?m[1].toUpperCase():'L'))});
+  baris.forEach(b=>{const m=b.match(/\(\s*([lp])\s*\)$/i);p.c.push({...P(m?b.slice(0,m.index).trim():b,m?m[1].toUpperCase():'L'),o:$('ao').value})});
   $('anak').value='';update();
 };
-$('leluhur').onclick=()=>{D.root=P('Nama leluhur','L','',[D.root]);sel=D.root.id;isiForm();update();$('n').select()};
+$('leluhur').onclick=()=>{D.root=P('Nama leluhur','L','',[D.root]);normal(D.root);sel=D.root.id;isiForm();update();$('n').select()};
 $('hapus').onclick=()=>{
   const {p,par}=find(D.root,sel);
   if(!par)return alert('Orang di puncak tidak bisa dihapus. Ubah namanya, atau pakai "Mulai dari kosong".');
@@ -190,7 +222,7 @@ $('plus').onclick=()=>skala(zoom*1.25);$('min').onclick=()=>skala(zoom/1.25);$('
 function unduh(blob,nama){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nama;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 $('simpan').onclick=()=>unduh(new Blob([JSON.stringify(D,(k,v)=>k[0]==='_'?undefined:v)],{type:'application/json'}),'data-silsilah.json');
 $('buka').onchange=async e=>{
-  try{const d=JSON.parse(await e.target.files[0].text());if(!valid(d))throw 0;D=d;sel=D.root.id;isiForm();update();pas()}
+  try{const d=JSON.parse(await e.target.files[0].text());if(!valid(d))throw 0;D=d;normal(D.root);sel=D.root.id;isiForm();update();pas()}
   catch(x){alert('Berkas data tidak bisa dibuka. Pilih berkas dari tombol "Unduh data".')}
   e.target.value='';
 };

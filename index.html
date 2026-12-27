@@ -50,6 +50,10 @@ small{display:block;margin-top:4px}
   <label class="cek"><input type="checkbox" id="ikut">Pasangan dan keturunan ikut bergeser</label>
   <button class="alt" id="rapi">Kembalikan posisi otomatis</button><button class="alt" id="rapig">Rapikan garis saja</button>
 
+  <h2>Hapus garis</h2>
+  <label class="cek"><input type="checkbox" id="hg">Mode hapus: klik garis untuk menghapus</label>
+  <button class="alt" id="urung">Munculkan garis terakhir</button><button class="alt" id="semua">Munculkan semua garis</button>
+
   <h2 id="jp">Menu istri</h2>
   <small id="ket"></small>
   <label for="ps">Pilih</label><select id="ps"></select>
@@ -129,7 +133,7 @@ function kartu(p,x,y,gen,n,g,f,ket,key,sp=''){
 }
 
 // garis terlihat + area sentuh lebar di bawahnya agar mudah diseret
-const jalur=(d,warna,tebal,info)=>`<g data-g="${esc(info)}" fill="none" stroke-linejoin="round"><path d="${d}" stroke="transparent" stroke-width="20"/><path d="${d}" stroke="${warna}" stroke-width="${tebal}"/></g>`;
+const jalur=(d,warna,tebal,info)=>(D.hapus||[]).includes(info)?'':`<g data-g="${esc(info)}" fill="none" stroke-linejoin="round"><path d="${d}" stroke="transparent" stroke-width="20"/><path d="${d}" stroke="${warna}" stroke-width="${tebal}"/></g>`;
 function gambar(){
   let garis='',cabang='',isi='',daun='',n=0,maxGen=0;
   ukur(D.root);
@@ -159,8 +163,8 @@ function gambar(){
       const kids=anak.map((c,i)=>({c,a:titik[i]})).filter(k=>(p.s.find(q=>q.id===k.c.o)||null)===m);
       const xs=kids.map(k=>k.a.x+(k.c.lx||0));
       const info='c|'+p.id+'|'+key;
-      cabang+=jalur(atur.x?`M${dari} ${mulai}v12H${turun}V${tengah}`:`M${dari} ${mulai}V${tengah}`,warna,5,info);
-      cabang+=jalur(`M${Math.min(turun,...xs)} ${tengah}H${Math.max(turun,...xs)}`,warna,5,info);
+      cabang+=jalur(atur.x?`M${dari} ${mulai}v12H${turun}V${tengah}`:`M${dari} ${mulai}V${tengah}`,warna,5,info+'|t');
+      cabang+=jalur(`M${Math.min(turun,...xs)} ${tengah}H${Math.max(turun,...xs)}`,warna,5,info+'|b');
       kids.forEach(({c,a},i)=>{
         cabang+=jalur(c.lx?`M${xs[i]} ${tengah}V${a.y-10}H${a.x}V${a.y+8}`:`M${a.x} ${tengah}V${a.y+8}`,warna,5,'a|'+c.id);
       });
@@ -221,6 +225,8 @@ $('m').onpointerdown=e=>{
     const p=find(D.root,sel).p;let orang=[sp?p.s.find(m=>m.id===sp):p];
     if($('ikut').checked){orang=[];(function kumpul(q){orang.push(q,...q.s);q.c.forEach(kumpul)})(p)}
     daftar=orang.map(o=>({o,kx:'dx',ky:'dy'}));
+  }else if(garis&&$('hg').checked){
+    (D.hapus=D.hapus||[]).push(garis.getAttribute('data-g'));update();return;
   }else if(garis){
     const [jenis,id,key]=garis.getAttribute('data-g').split('|'), p=find(D.root,id).p;
     if(jenis==='a')daftar=[{o:p,kx:'lx'}];
@@ -247,6 +253,8 @@ $('m').onpointerup=$('m').onpointercancel=e=>{
 };
 const bersihGaris=p=>{delete p.gr;delete p.lx;p.s.forEach(m=>{delete m.gx;delete m.gy});p.c.forEach(bersihGaris)};
 $('rapig').onclick=()=>{if(!confirm('Kembalikan semua garis ke bentuk semula?'))return;bersihGaris(D.root);update()};
+$('urung').onclick=()=>{if((D.hapus||[]).length){D.hapus.pop();update()}};
+$('semua').onclick=()=>{delete D.hapus;update()};
 $('rapi').onclick=()=>{
   if(!confirm('Kembalikan semua kartu ke posisi otomatis?'))return;
   bersihGaris(D.root);(function bersih(p){[p,...p.s].forEach(o=>{delete o.dx;delete o.dy});p.c.forEach(bersih)})(D.root);update();pas();

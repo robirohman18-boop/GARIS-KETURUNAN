@@ -109,7 +109,8 @@ function find(p,id,par=null){if(p.id===id)return{p,par};for(const c of p.c){cons
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 
 const CW=136,CH=152,GAP=24,LV=215;
-const own=p=>(p.s.length+1)*(CW+12)-12;
+const lebar=m=>(m.ortu||[]).length?2*CW+12:CW;
+const own=p=>p.s.reduce((t,m)=>t+12+lebar(m),CW);
 const WARNA=['#f6cf7a','#ff8fc4','#7fd4ff','#ffffff','#ffa04d'];
 const sebutan=p=>p.g==='L'?'Istri':'Suami';
 const urut=p=>{const no=c=>p.s.findIndex(x=>x.id===c.o);return [...p.c].sort((a,b)=>no(a)-no(b))};
@@ -130,9 +131,9 @@ function teks(t,x,y,size,max,extra=''){
   const fit=String(t).length*size*.56>max?`textLength="${max}" lengthAdjust="spacingAndGlyphs"`:'';
   return `<text x="${x}" y="${y}" text-anchor="middle" font-family="Georgia,serif" font-size="${size}" ${fit} ${extra}>${esc(t)}</text>`;
 }
-function kartu(p,x,y,gen,n,g,f,ket,key,sp=''){
+function kartu(p,x,y,gen,n,g,f,ket,key,sp='',bawah=''){
   const pilih=p.id===sel;
-  return `<g data-id="${esc(p.id)}" data-sp="${esc(sp)}" >${avatar(x,y+46,g,f,gen,'k'+key)}<rect x="${x-CW/2}" y="${y+88}" width="${CW}" height="62" rx="9" fill="#ffe6a6" stroke="${pilih?'#d6231c':'#a8661f'}" stroke-width="${pilih?5:2.5}"/>${teks(n,x,y+110,16,CW-14,'font-weight="bold" fill="#3b2208"')}${teks(ket||'',x,y+127,11,CW-14,'fill="#3b2208"')}${teks('(Generasi ke-'+(gen+1)+')',x,y+142,11,CW-14,'fill="#3b2208"')}</g>`;
+  return `<g data-id="${esc(p.id)}" data-sp="${esc(sp)}" >${avatar(x,y+46,g,f,gen,'k'+key)}<rect x="${x-CW/2}" y="${y+88}" width="${CW}" height="62" rx="9" fill="#ffe6a6" stroke="${pilih?'#d6231c':'#a8661f'}" stroke-width="${pilih?5:2.5}"/>${teks(n,x,y+110,16,CW-14,'font-weight="bold" fill="#3b2208"')}${teks(ket||'',x,y+127,11,CW-14,'fill="#3b2208"')}${teks(bawah||'(Generasi ke-'+(gen+1)+')',x,y+142,11,CW-14,'fill="#3b2208"')}</g>`;
 }
 
 // garis terlihat + area sentuh lebar di bawahnya agar mudah diseret
@@ -143,22 +144,30 @@ function gambar(){
   const total=Math.max(D.root._w+80,900), top=165, semua=[];
   const geser=(o,x,y)=>{const t={x:x+(o.dx||0),y:y+(o.dy||0)};semua.push(t);daun+=`<ellipse cx="${t.x}" cy="${t.y+70}" rx="${CW/2+40}" ry="112" fill="${semua.length%2?'#4f9e28':'#63b32e'}"/>`;return t};
   const lv=[];(function hitung(p,g){lv[g]=Math.max(lv[g]||0,...p.s.map(m=>(m.ortu||[]).length));p.c.forEach(c=>hitung(c,g+1))})(D.root,0);
-  const Y=[];lv.reduce((t,v,g)=>(Y[g]=top+g*LV+t+v*72,t+v*72),0);
+  const Y=[];lv.reduce((t,v,g)=>(Y[g]=top+g*LV+t+v*LV,t+v*LV),0);
   (function taruh(p,left,gen){
     maxGen=Math.max(maxGen,gen);
     const cx=left+p._w/2,y=Y[gen],k=n++;
     const kiri=cx-own(p)/2+CW/2, banyak=p.s.length;
-    const A=geser(p,kiri,y), B=p.s.map((m,i)=>geser(m,kiri+(i+1)*(CW+12),y));
+    const A=geser(p,kiri,y), B=p.s.map((m,i)=>geser(m,kiri+p.s.slice(0,i).reduce((t,q)=>t+12+lebar(q),0)+CW/2+12+lebar(m)/2,y));
     B.forEach((b,i)=>{const m=p.s[i],t=(A.x+b.x)/2+(m.gx||0),gy=m.gy||0;
       garis+=jalur(`M${A.x} ${A.y+120}v${gy}H${t}V${b.y+120+gy}H${b.x}v${-gy}`,'#f6cf7a',6,'s|'+p.id+'|'+m.id)});
     isi+=kartu(p,A.x,A.y,gen,p.n,p.g,p.f,p.l,k+'a');
     p.s.forEach((m,i)=>isi+=kartu(p,B[i].x,B[i].y,gen,m.n,p.g==='L'?'P':'L',m.f,m.l||sebutan(p)+(banyak>1?' ke-'+(i+1):''),k+'s'+i,m.id));
     p.s.forEach((m,i)=>{let bx=B[i].x,by=B[i].y;(m.ortu||[]).forEach((o,t)=>{
-      const x=B[i].x+(o.dx||0),yy=B[i].y-72*(t+1)+(o.dy||0), info=p.id+'|'+m.id+'|'+t;
-      semua.push({x,y:yy});
-      garis+=jalur(`M${x} ${yy+58}V${(yy+58+by)/2}H${bx}V${by+4}`,'#8a5421',4,'o|'+info);
-      isi+=`<g data-o="${esc(info)}"><rect x="${x-CW/2}" y="${yy}" width="${CW}" height="58" rx="9" fill="#fff3d1" stroke="#a8661f" stroke-width="2"/>${teks(t?'Kakek dan nenek'+(t>1?' buyut':''):'Orang tua',x,yy+16,10,CW-12,'fill="#8a5421"')}${teks(o.a||'-',x,yy+33,13,CW-12,'font-weight="bold" fill="#3b2208"')}${teks(o.i||'-',x,yy+49,13,CW-12,'font-weight="bold" fill="#3b2208"')}</g>`;
-      bx=x;by=yy;
+      const x=B[i].x+(o.dx||0),yy=B[i].y-LV*(t+1)+(o.dy||0), info=p.id+'|'+m.id+'|'+t;
+      const sebut=t?['Kakek','Nenek']:['Ayah','Ibu'];
+      const orang=[[o.a,'L',sebut[0]],[o.i,'P',sebut[1]]].filter(a=>a[0]);
+      const px=orang.map((_,j)=>x+(orang.length>1?(j?1:-1)*(CW+12)/2:0));
+      garis+=jalur(`M${x} ${yy+120}V${(yy+150+by)/2}H${bx}V${by+4}`,'#f6cf7a',5,'o|'+info);
+      if(orang.length>1)garis+=jalur(`M${px[0]} ${yy+120}H${px[1]}`,'#f6cf7a',6,'o|'+info+'|p');
+      let kartuOrtu='';
+      orang.forEach(([nama,g,ket],j)=>{
+        geser({},px[j],yy);
+        kartuOrtu+=kartu({id:''},px[j],yy,Math.max(0,gen-t-1),nama,g,'',ket,k+'o'+i+'-'+t+'-'+j,'',t?'(Kakek dan nenek)':'(Orang tua)').replace('data-id="" data-sp=""','');
+      });
+      isi+=`<g data-o="${esc(info)}">${kartuOrtu}</g>`;
+      bx=x;by=yy+116;
     })});
     let x=cx-p._k/2;
     const anak=urut(p), titik=anak.map(c=>{const a=x+c._w/2-own(c)/2+CW/2;taruh(c,x,gen+1);x+=c._w+GAP;return{x:a+(c.dx||0),y:Y[gen+1]+(c.dy||0)}});

@@ -31,7 +31,7 @@ small{display:block;margin-top:4px}
   <label for="sub">Subjudul</label><input id="sub">
   <label for="moto">Kalimat bawah</label><input id="moto">
 
-  <h2>Data orang terpilih</h2>
+  <h2 id="jd">Data orang terpilih</h2>
   <small>Klik kartu pada bagan untuk memilih.</small>
   <label for="n">Nama</label><input id="n">
   <label for="g">Jenis kelamin</label><select id="g"><option value="L">Laki-laki</option><option value="P">Perempuan</option></select>
@@ -92,7 +92,7 @@ moto:'Keluarga adalah akar kehidupan, yang menyatukan kita sepanjang masa',
 root:P('Buyut Jauh','L','Pendiri keluarga',[P('Buyut','L','',[
  P('Kakek','L','',[P('Ayah','L','',[P('Anak Pertama','L','',[P('Cucu Pertama')]),P('Anak Kedua','P')],'Ibu')],'Nenek'),
  P('Paman','L','',[P('Anak Ketiga','L')],'Bibi')],'Buyutah')])});
-let D, spSel='', sel, zoom=1, W=0, H=0, kunci=null;
+let D, spSel='', ortuSel=null, sel, zoom=1, W=0, H=0, kunci=null;
 try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!valid(D))D=contoh();
 normal(D.root);
@@ -132,7 +132,7 @@ function teks(t,x,y,size,max,extra=''){
   return `<text x="${x}" y="${y}" text-anchor="middle" font-family="Georgia,serif" font-size="${size}" ${fit} ${extra}>${esc(t)}</text>`;
 }
 function kartu(p,x,y,gen,n,g,f,ket,key,sp='',bawah=''){
-  const pilih=p.id===sel;
+  const pilih=p.id?p.id===sel&&sp===spSel&&!ortuSel:p.pilih;
   return `<g data-id="${esc(p.id)}" data-sp="${esc(sp)}" >${avatar(x,y+46,g,f,gen,'k'+key)}<rect x="${x-CW/2}" y="${y+88}" width="${CW}" height="62" rx="9" fill="#ffe6a6" stroke="${pilih?'#d6231c':'#a8661f'}" stroke-width="${pilih?5:2.5}"/>${teks(n,x,y+110,16,CW-14,'font-weight="bold" fill="#3b2208"')}${teks(ket||'',x,y+127,11,CW-14,'fill="#3b2208"')}${teks(bawah||'(Generasi ke-'+(gen+1)+')',x,y+142,11,CW-14,'fill="#3b2208"')}</g>`;
 }
 
@@ -157,15 +157,15 @@ function gambar(){
     p.s.forEach((m,i)=>{let bx=B[i].x,by=B[i].y;(m.ortu||[]).forEach((o,t)=>{
       const x=B[i].x+(o.dx||0),yy=B[i].y-LV*(t+1)+(o.dy||0), info=p.id+'|'+m.id+'|'+t;
       const sebut=t?['Kakek','Nenek']:['Ayah','Ibu'];
-      const orang=[[o.a,'L',sebut[0],'a'],[o.i,'P',sebut[1],'b']].filter(a=>a[0]);
+      const orang=[[o.a,'L',o.al||sebut[0],'a',o.af],[o.i,'P',o.il||sebut[1],'b',o.if]].filter(a=>a[0]);
       // tiap kartu punya posisi sendiri: ax/ay untuk ayah, bx/by untuk ibu
       const K=orang.map((a,j)=>({x:x+(orang.length>1?(j?1:-1)*(CW+80)/2:0)+(o[a[3]+'x']||0),y:yy+(o[a[3]+'y']||0)}));
       const tx=K.reduce((n,q)=>n+q.x,0)/K.length, ty=Math.max(...K.map(q=>q.y));
       garis+=jalur(`M${tx} ${ty+120}V${(ty+150+by)/2}H${bx}V${by+4}`,'#f6cf7a',5,'o|'+info);
       if(K.length>1)garis+=jalur(`M${K[0].x} ${K[0].y+120}H${tx}V${K[1].y+120}H${K[1].x}`,'#f6cf7a',6,'o|'+info+'|p');
-      orang.forEach(([nama,g,ket,h],j)=>{
+      orang.forEach(([nama,g,ket,h,ft],j)=>{
         geser({},K[j].x,K[j].y);
-        isi+=`<g data-o="${esc(info+'|'+h)}">${kartu({id:''},K[j].x,K[j].y,Math.max(0,gen-t-1),nama,g,'',ket,k+'o'+i+'-'+t+'-'+h,'',t?'(Kakek dan nenek)':'(Orang tua)').replace('data-id="" data-sp=""','')}</g>`;
+        isi+=`<g data-o="${esc(info+'|'+h)}">${kartu({id:'',pilih:p.id===sel&&m.id===spSel&&ortuSel?.t===t&&ortuSel?.h===h},K[j].x,K[j].y,Math.max(0,gen-t-1),nama,g,ft,ket,k+'o'+i+'-'+t+'-'+h,'',t?'(Kakek dan nenek)':'(Orang tua)').replace('data-id="" data-sp=""','')}</g>`;
       });
       bx=tx;by=ty+116;
     })});
@@ -209,20 +209,33 @@ ${daun}${garis}${cabang}${isi}
 ${papan(y0+18,115,760)}${teks(D.judul,mid,y0+70,40,710,'font-weight="bold" fill="#2b1704"')}${teks(D.sub,mid,y0+110,23,710,'font-style="italic" fill="#2b1704"')}
 ${papan(bw-72,52,820)}${teks(D.moto,mid,bw-39,20,780,'font-style="italic" font-weight="bold" fill="#2b1704"')}</svg>`;
 }
-function isiForm(sp=''){
+function target(){
+  const p=find(D.root,sel).p, m=p.s.find(q=>q.id===spSel);
+  if(m&&ortuSel&&(m.ortu||[])[ortuSel.t]){
+    const a=ortuSel.h==='a';
+    return{o:m.ortu[ortuSel.t],nk:a?'a':'i',lk:a?'al':'il',fk:a?'af':'if',g:a?'L':'P',jenis:'ortu',m,p};
+  }
+  if(m)return{o:m,nk:'n',lk:'l',fk:'f',g:p.g==='L'?'P':'L',jenis:'pasangan',m,p};
+  return{o:p,nk:'n',lk:'l',fk:'f',g:p.g,jenis:'orang',p};
+}
+function isiForm(sp='',ot=null){
   const {p,par}=find(D.root,sel);
   for(const k of ['judul','sub','moto'])$(k).value=D[k]||'';
-  $('n').value=p.n;$('g').value=p.g;$('l').value=p.l||'';$('f').value='';
-  $('bo').hidden=!(par&&par.s.length);
+  spSel=sp;ortuSel=ot;
+  const x=target();
+  $('jd').textContent='Dipilih: '+x.o[x.nk];
+  $('n').value=x.o[x.nk]||'';$('g').value=x.g;$('g').disabled=x.jenis!=='orang';$('l').value=x.o[x.lk]||'';$('f').value='';
+  $('hapus').disabled=x.jenis!=='orang';
+  for(const k of ['saudara','tambah'])$(k).disabled=x.jenis==='ortu';
+  $('bo').hidden=!(par&&par.s.length)||!!sp;
   if(par){$('lo').textContent='Anak dari '+par.n+' dengan';pilihan($('o'),par,p.o)}
-  spSel=sp;
-  const m=p.s.find(q=>q.id===sp), bisa=!!m||!par;
-  $('puncak').textContent=m?m.n:p.n;
+  const m=x.m, bisa=ot?ot.t===m.ortu.length-1:!!m?!(m.ortu||[]).length:!par;
+  $('puncak').textContent=x.o[x.nk];
   for(const k of ['ay','ib','leluhur']){$(k).disabled=!bisa}
   $('ay').value=$('ib').value='';
   $('hortu').hidden=!(m&&(m.ortu||[]).length);
-  $('kortu').textContent=bisa?'Klik tombol lagi untuk menambah kakek dan nenek di atasnya.':'Orang tuanya sudah ada di bagan: '+[par.n,...par.s.filter(q=>q.id===p.o).map(q=>q.n)].join(' dan ')+'.';
-  $('ao').innerHTML='';menuPasangan(p,sp);
+  $('kortu').textContent=bisa?'Isi nama ayah atau ibu, lalu klik tombolnya.':m?'Orang tuanya sudah ada di atas kartu ini. Klik kartu teratas untuk menambah generasi lagi.':'Orang tuanya sudah ada di bagan: '+[par.n,...par.s.filter(q=>q.id===p.o).map(q=>q.n)].join(' dan ')+'.';
+  $('ao').innerHTML='';menuPasangan(p,sp);$('jd').scrollIntoView?.({block:'nearest'});
 }
 function pilihan(el,p,nilai){
   el.innerHTML=p.s.map((m,i)=>`<option value="${esc(m.id)}">${sebutan(p)} ke-${i+1}: ${esc(m.n)}</option>`).join('')+'<option value="">Tidak ditentukan</option>';
@@ -248,7 +261,7 @@ $('m').onpointerdown=e=>{
   const g=e.target.closest('[data-id]'), garis=e.target.closest('[data-g]'), kotak=e.target.closest('[data-o]');
   let daftar;
   if(kotak){
-    const [id,sp,t,h]=kotak.getAttribute('data-o').split('|');sel=id;isiForm(sp);gambar();
+    const [id,sp,t,h]=kotak.getAttribute('data-o').split('|');sel=id;isiForm(sp,{t:+t,h});gambar();
     daftar=[{o:find(D.root,id).p.s.find(m=>m.id===sp).ortu[+t],kx:h+'x',ky:h+'y'}];
   }else if(g){
     sel=g.getAttribute('data-id');const sp=g.getAttribute('data-sp');isiForm(sp);gambar();
@@ -291,17 +304,23 @@ $('rapi').onclick=()=>{
   bersihGaris(D.root);(function bersih(p){[p,...p.s,...p.s.flatMap(m=>m.ortu||[])].forEach(o=>{for(const k of ['dx','dy','ax','ay','bx','by'])delete o[k]});p.c.forEach(bersih)})(D.root);update();pas();
 };
 for(const k of ['judul','sub','moto'])$(k).oninput=e=>{D[k]=e.target.value;update()};
-for(const k of ['n','g','l'])$(k).oninput=e=>{const p=find(D.root,sel).p;p[k]=e.target.value;menuPasangan(p);update()};
+for(const k of ['n','g','l'])$(k).oninput=e=>{
+  const x=target(), v=e.target.value;
+  if(k==='g'){if(x.jenis==='orang')x.o.g=v}
+  else if(k==='l')x.o[x.lk]=v;
+  else if(v||x.jenis!=='ortu'){x.o[x.nk]=v;$('jd').textContent='Dipilih: '+v;$('puncak').textContent=v}
+  menuPasangan(x.p,spSel);update();
+};
 function kecilkan(file,jadi){
   const img=new Image(),url=URL.createObjectURL(file);
   img.onload=()=>{const c=document.createElement('canvas'),s=Math.min(img.width,img.height);c.width=c.height=160;
     c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,160,160);URL.revokeObjectURL(url);jadi(c.toDataURL('image/jpeg',.8))};
   img.onerror=()=>alert('File ini bukan gambar yang bisa dibaca.');img.src=url;
 }
-function foto(input,set){
-  input.onchange=()=>{const file=input.files[0],id=sel;if(file)kecilkan(file,d=>{const r=find(D.root,id);if(r){set(r.p,d);update()}})};
-}
-foto($('f'),(p,d)=>p.f=d);
+$('f').onchange=()=>{
+  const file=$('f').files[0];if(!file)return;
+  const x=target();kecilkan(file,d=>{x.o[x.fk]=d;update()});
+};
 $('ps').onchange=()=>menuPasangan(find(D.root,sel).p,$('ps').value);
 $('o').onchange=()=>{find(D.root,sel).p.o=$('o').value;update()};
 $('pasang').onclick=()=>{

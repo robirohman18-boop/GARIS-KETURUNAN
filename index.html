@@ -16,6 +16,8 @@ button,.file{display:inline-block;margin:6px 3px 0 0;padding:8px 11px;border:0;b
 button.alt,.file{background:#8a5421}button.del{background:#b3261e}
 .file input{display:none}
 g[data-id]{touch-action:none;user-select:none;cursor:move}
+[data-o]{touch-action:none;cursor:move}
+button:disabled{opacity:.45;cursor:default}
 [data-g]{touch-action:none;cursor:move}[data-g]:hover path+path{stroke:#d6231c}
 .cek{font-weight:400}.cek input{width:auto;margin-right:6px}
 small{display:block;margin-top:4px}
@@ -40,7 +42,8 @@ small{display:block;margin-top:4px}
   <h2>Tambah silsilah</h2>
   <label for="ay">Orang tua di atas <span id="puncak"></span></label>
   <input id="ay" placeholder="Nama ayah"><input id="ib" placeholder="Nama ibu" aria-label="Nama ibu" style="margin-top:6px">
-  <button id="leluhur">Tambah orang tua</button>
+  <button id="leluhur">Tambah orang tua</button><button class="del" id="hortu">Hapus orang tua teratas</button>
+  <small id="kortu"></small>
   <label for="sdr">Saudara dari orang terpilih</label>
   <input id="sdr" placeholder="Nama saudara"><select id="sdg" aria-label="Jenis kelamin saudara" style="margin-top:6px"><option value="L">Laki-laki</option><option value="P">Perempuan</option></select>
   <button id="saudara">Tambah saudara</button>
@@ -89,7 +92,7 @@ moto:'Keluarga adalah akar kehidupan, yang menyatukan kita sepanjang masa',
 root:P('Buyut Jauh','L','Pendiri keluarga',[P('Buyut','L','',[
  P('Kakek','L','',[P('Ayah','L','',[P('Anak Pertama','L','',[P('Cucu Pertama')]),P('Anak Kedua','P')],'Ibu')],'Nenek'),
  P('Paman','L','',[P('Anak Ketiga','L')],'Bibi')],'Buyutah')])});
-let D, sel, zoom=1, W=0, H=0, kunci=null;
+let D, spSel='', sel, zoom=1, W=0, H=0, kunci=null;
 try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!valid(D))D=contoh();
 normal(D.root);
@@ -139,17 +142,26 @@ function gambar(){
   ukur(D.root);
   const total=Math.max(D.root._w+80,900), top=165, semua=[];
   const geser=(o,x,y)=>{const t={x:x+(o.dx||0),y:y+(o.dy||0)};semua.push(t);daun+=`<ellipse cx="${t.x}" cy="${t.y+70}" rx="${CW/2+40}" ry="112" fill="${semua.length%2?'#4f9e28':'#63b32e'}"/>`;return t};
+  const lv=[];(function hitung(p,g){lv[g]=Math.max(lv[g]||0,...p.s.map(m=>(m.ortu||[]).length));p.c.forEach(c=>hitung(c,g+1))})(D.root,0);
+  const Y=[];lv.reduce((t,v,g)=>(Y[g]=top+g*LV+t+v*72,t+v*72),0);
   (function taruh(p,left,gen){
     maxGen=Math.max(maxGen,gen);
-    const cx=left+p._w/2,y=top+gen*LV,k=n++;
+    const cx=left+p._w/2,y=Y[gen],k=n++;
     const kiri=cx-own(p)/2+CW/2, banyak=p.s.length;
     const A=geser(p,kiri,y), B=p.s.map((m,i)=>geser(m,kiri+(i+1)*(CW+12),y));
     B.forEach((b,i)=>{const m=p.s[i],t=(A.x+b.x)/2+(m.gx||0),gy=m.gy||0;
       garis+=jalur(`M${A.x} ${A.y+120}v${gy}H${t}V${b.y+120+gy}H${b.x}v${-gy}`,'#f6cf7a',6,'s|'+p.id+'|'+m.id)});
     isi+=kartu(p,A.x,A.y,gen,p.n,p.g,p.f,p.l,k+'a');
     p.s.forEach((m,i)=>isi+=kartu(p,B[i].x,B[i].y,gen,m.n,p.g==='L'?'P':'L',m.f,m.l||sebutan(p)+(banyak>1?' ke-'+(i+1):''),k+'s'+i,m.id));
+    p.s.forEach((m,i)=>{let bx=B[i].x,by=B[i].y;(m.ortu||[]).forEach((o,t)=>{
+      const x=B[i].x+(o.dx||0),yy=B[i].y-72*(t+1)+(o.dy||0), info=p.id+'|'+m.id+'|'+t;
+      semua.push({x,y:yy});
+      garis+=jalur(`M${x} ${yy+58}V${(yy+58+by)/2}H${bx}V${by+4}`,'#8a5421',4,'o|'+info);
+      isi+=`<g data-o="${esc(info)}"><rect x="${x-CW/2}" y="${yy}" width="${CW}" height="58" rx="9" fill="#fff3d1" stroke="#a8661f" stroke-width="2"/>${teks(t?'Kakek dan nenek'+(t>1?' buyut':''):'Orang tua',x,yy+16,10,CW-12,'fill="#8a5421"')}${teks(o.a||'-',x,yy+33,13,CW-12,'font-weight="bold" fill="#3b2208"')}${teks(o.i||'-',x,yy+49,13,CW-12,'font-weight="bold" fill="#3b2208"')}</g>`;
+      bx=x;by=yy;
+    })});
     let x=cx-p._k/2;
-    const anak=urut(p), titik=anak.map(c=>{const a=x+c._w/2-own(c)/2+CW/2;taruh(c,x,gen+1);x+=c._w+GAP;return{x:a+(c.dx||0),y:y+LV+(c.dy||0)}});
+    const anak=urut(p), titik=anak.map(c=>{const a=x+c._w/2-own(c)/2+CW/2;taruh(c,x,gen+1);x+=c._w+GAP;return{x:a+(c.dx||0),y:Y[gen+1]+(c.dy||0)}});
     [null,...p.s].forEach((m,j)=>{
       const t=titik.filter((_,i)=>(p.s.find(q=>q.id===anak[i].o)||null)===m);
       if(!t.length)return;
@@ -177,7 +189,7 @@ function gambar(){
     const xs=semua.map(a=>a.x),ys=semua.map(a=>a.y);
     x0=Math.min(0,Math.min(...xs)-110);y0=Math.min(0,Math.min(...ys)-165);
     W=Math.max(total,Math.max(...xs)+110)-x0;
-    H=Math.max(top+maxGen*LV+270,Math.max(...ys)+270)-y0;
+    H=Math.max(Y[maxGen]+270,Math.max(...ys)+270)-y0;
   }
   const mid=x0+W/2, bw=y0+H;
   const papan=(y,h,w)=>`<rect x="${mid-w/2}" y="${y}" width="${w}" height="${h}" rx="18" fill="#f8d084" stroke="#8a5421" stroke-width="6"/>`;
@@ -194,7 +206,13 @@ function isiForm(sp=''){
   $('n').value=p.n;$('g').value=p.g;$('l').value=p.l||'';$('f').value='';
   $('bo').hidden=!(par&&par.s.length);
   if(par){$('lo').textContent='Anak dari '+par.n+' dengan';pilihan($('o'),par,p.o)}
-  $('puncak').textContent=D.root.n;
+  spSel=sp;
+  const m=p.s.find(q=>q.id===sp), bisa=!!m||!par;
+  $('puncak').textContent=m?m.n:p.n;
+  for(const k of ['ay','ib','leluhur']){$(k).disabled=!bisa}
+  $('ay').value=$('ib').value='';
+  $('hortu').hidden=!(m&&(m.ortu||[]).length);
+  $('kortu').textContent=bisa?'Klik tombol lagi untuk menambah kakek dan nenek di atasnya.':'Orang tuanya sudah ada di bagan: '+[par.n,...par.s.filter(q=>q.id===p.o).map(q=>q.n)].join(' dan ')+'.';
   $('ao').innerHTML='';menuPasangan(p,sp);
 }
 function pilihan(el,p,nilai){
@@ -218,9 +236,12 @@ const pas=()=>skala(Math.min(1,$('m').clientWidth/W,$('m').clientHeight/H));
 let seret=null;
 $('m').onpointerdown=e=>{
   if(e.button||seret)return;
-  const g=e.target.closest('[data-id]'), garis=e.target.closest('[data-g]');
+  const g=e.target.closest('[data-id]'), garis=e.target.closest('[data-g]'), kotak=e.target.closest('[data-o]');
   let daftar;
-  if(g){
+  if(kotak){
+    const [id,sp,t]=kotak.getAttribute('data-o').split('|');sel=id;isiForm(sp);gambar();
+    daftar=[{o:find(D.root,id).p.s.find(m=>m.id===sp).ortu[+t],kx:'dx',ky:'dy'}];
+  }else if(g){
     sel=g.getAttribute('data-id');const sp=g.getAttribute('data-sp');isiForm(sp);gambar();
     const p=find(D.root,sel).p;let orang=[sp?p.s.find(m=>m.id===sp):p];
     if($('ikut').checked){orang=[];(function kumpul(q){orang.push(q,...q.s);q.c.forEach(kumpul)})(p)}
@@ -229,6 +250,7 @@ $('m').onpointerdown=e=>{
     (D.hapus=D.hapus||[]).push(garis.getAttribute('data-g'));update();return;
   }else if(garis){
     const [jenis,id,key]=garis.getAttribute('data-g').split('|'), p=find(D.root,id).p;
+    if(jenis==='o')return;
     if(jenis==='a')daftar=[{o:p,kx:'lx'}];
     else if(jenis==='s')daftar=[{o:p.s.find(m=>m.id===key),kx:'gx',ky:'gy'}];
     else{p.gr=p.gr||{};daftar=[{o:p.gr[key]=p.gr[key]||{},kx:'x',ky:'y'}]}
@@ -257,7 +279,7 @@ $('urung').onclick=()=>{if((D.hapus||[]).length){D.hapus.pop();update()}};
 $('semua').onclick=()=>{delete D.hapus;update()};
 $('rapi').onclick=()=>{
   if(!confirm('Kembalikan semua kartu ke posisi otomatis?'))return;
-  bersihGaris(D.root);(function bersih(p){[p,...p.s].forEach(o=>{delete o.dx;delete o.dy});p.c.forEach(bersih)})(D.root);update();pas();
+  bersihGaris(D.root);(function bersih(p){[p,...p.s,...p.s.flatMap(m=>m.ortu||[])].forEach(o=>{delete o.dx;delete o.dy});p.c.forEach(bersih)})(D.root);update();pas();
 };
 for(const k of ['judul','sub','moto'])$(k).oninput=e=>{D[k]=e.target.value;update()};
 for(const k of ['n','g','l'])$(k).oninput=e=>{const p=find(D.root,sel).p;p[k]=e.target.value;menuPasangan(p);update()};
@@ -299,9 +321,15 @@ $('tambah').onclick=()=>{
 $('leluhur').onclick=()=>{
   const a=$('ay').value.trim(),i=$('ib').value.trim();
   if(!a&&!i){alert('Tulis nama ayah atau ibu.');return $('ay').focus()}
+  const m=find(D.root,sel).p.s.find(q=>q.id===spSel);
+  if(m){(m.ortu=m.ortu||[]).push({a,i});isiForm(m.id);return update()}
   const lama=D.root, baru=a?P(a,'L','',[lama],i):P(i,'P','',[lama]);
   lama.o=baru.s.length?baru.s[0].id:'';
   D.root=baru;sel=baru.id;$('ay').value=$('ib').value='';isiForm();update();
+};
+$('hortu').onclick=()=>{
+  const m=find(D.root,sel).p.s.find(q=>q.id===spSel);
+  if(m&&confirm('Hapus orang tua teratas dari '+m.n+'?')){m.ortu.pop();isiForm(m.id);update()}
 };
 $('saudara').onclick=()=>{
   const {p,par}=find(D.root,sel),n=$('sdr').value.trim();

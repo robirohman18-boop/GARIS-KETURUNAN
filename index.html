@@ -16,6 +16,8 @@ button,.file{display:inline-block;margin:6px 3px 0 0;padding:8px 11px;border:0;b
 button.alt,.file{background:#8a5421}button.del{background:#b3261e}
 .file input{display:none}
 g[data-id]{touch-action:none;user-select:none;cursor:move}
+[data-u],[data-h]{touch-action:none;cursor:move}
+@media print{[data-h]{display:none}}
 [data-o]{touch-action:none;cursor:move}
 button:disabled{opacity:.45;cursor:default}
 [data-g]{touch-action:none;cursor:move}[data-g]:hover path+path{stroke:#d6231c}
@@ -52,6 +54,12 @@ small{display:block;margin-top:4px}
   <small>Tahan kartu atau garis pada bagan, lalu seret. Garis mendatar bisa naik turun, garis tegak bisa ke kiri atau kanan.</small>
   <label class="cek"><input type="checkbox" id="ikut">Pasangan dan keturunan ikut bergeser</label>
   <button class="alt" id="rapi">Kembalikan posisi otomatis</button><button class="alt" id="rapig">Rapikan garis saja</button>
+
+  <h2>Buat garis sendiri</h2>
+  <label for="gw">Warna garis</label><select id="gw"><option value="#f6cf7a">Kuning</option><option value="#8a5421">Cokelat</option><option value="#d6231c">Merah</option><option value="#1e6fc0">Biru</option><option value="#ffffff">Putih</option><option value="#222222">Hitam</option></select>
+  <button id="gh">+ Garis mendatar</button><button id="gv">+ Garis tegak</button>
+  <button class="del" id="gx">Hapus garis terpilih</button>
+  <small>Seret garis untuk memindahkan. Seret bulatan di ujungnya untuk memanjangkan atau memendekkan.</small>
 
   <h2>Hapus garis</h2>
   <label class="cek"><input type="checkbox" id="hg">Mode hapus: klik garis untuk menghapus</label>
@@ -92,7 +100,7 @@ moto:'Keluarga adalah akar kehidupan, yang menyatukan kita sepanjang masa',
 root:P('Buyut Jauh','L','Pendiri keluarga',[P('Buyut','L','',[
  P('Kakek','L','',[P('Ayah','L','',[P('Anak Pertama','L','',[P('Cucu Pertama')]),P('Anak Kedua','P')],'Ibu')],'Nenek'),
  P('Paman','L','',[P('Anak Ketiga','L')],'Bibi')],'Buyutah')])});
-let D, spSel='', ortuSel=null, sel, zoom=1, W=0, H=0, kunci=null;
+let D, gsel=null, spSel='', ortuSel=null, sel, zoom=1, W=0, H=0, kunci=null;
 try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!valid(D))D=contoh();
 normal(D.root);
@@ -191,6 +199,8 @@ function gambar(){
       });
     });
   })(D.root,(total-D.root._w)/2,0);
+  const buatan=D.garisku||[];
+  buatan.forEach(l=>{const p=Math.max(20,l.p),x2=l.x+(l.v?0:p),y2=l.y+(l.v?p:0);semua.push({x:l.x,y:l.y},{x:x2,y:y2})});
   // saat kartu diseret, ukuran kanvas dikunci agar tampilan tidak melompat
   let x0,y0;
   if(kunci)[x0,y0,W,H]=kunci;
@@ -200,6 +210,11 @@ function gambar(){
     W=Math.max(total,Math.max(...xs)+110)-x0;
     H=Math.max(Y[maxGen]+270,Math.max(...ys)+270)-y0;
   }
+  buatan.forEach((l,i)=>{
+    const p=Math.max(20,l.p),x2=l.x+(l.v?0:p),y2=l.y+(l.v?p:0),d=`M${l.x} ${l.y}L${x2} ${y2}`;
+    isi+=`<g data-u="${i}" fill="none"><path d="${d}" stroke="transparent" stroke-width="22"/><path d="${d}" stroke="${esc(l.w)}" stroke-width="6" stroke-linecap="round"/></g>`;
+    if(l===gsel)isi+=`<circle data-h="${i}" cx="${x2}" cy="${y2}" r="11" fill="#fff" stroke="#d6231c" stroke-width="4"/>`;
+  });
   const mid=x0+W/2, bw=y0+H;
   const papan=(y,h,w)=>`<rect x="${mid-w/2}" y="${y}" width="${w}" height="${h}" rx="18" fill="#f8d084" stroke="#8a5421" stroke-width="6"/>`;
   $('m').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${W} ${H}" width="${W*zoom}" height="${H*zoom}">
@@ -260,10 +275,16 @@ $('m').onpointerdown=e=>{
   if(e.button||seret)return;
   const g=e.target.closest('[data-id]'), garis=e.target.closest('[data-g]'), kotak=e.target.closest('[data-o]');
   let daftar;
-  if(kotak){
+  const u=e.target.closest('[data-u]'), h=e.target.closest('[data-h]');
+  if(u&&$('hg').checked){D.garisku.splice(+u.getAttribute('data-u'),1);gsel=null;update();return}
+  if(h){const l=D.garisku[+h.getAttribute('data-h')];l.p=Math.max(20,l.p);daftar=[l.v?{o:l,ky:'p'}:{o:l,kx:'p'}]}
+  else if(u){gsel=D.garisku[+u.getAttribute('data-u')];$('gw').value=gsel.w;gambar();daftar=[{o:gsel,kx:'x',ky:'y'}]}
+  else if(kotak){
+    gsel=null;
     const [id,sp,t,h]=kotak.getAttribute('data-o').split('|');sel=id;isiForm(sp,{t:+t,h});gambar();
     daftar=[{o:find(D.root,id).p.s.find(m=>m.id===sp).ortu[+t],kx:h+'x',ky:h+'y'}];
   }else if(g){
+    gsel=null;
     sel=g.getAttribute('data-id');const sp=g.getAttribute('data-sp');isiForm(sp);gambar();
     const p=find(D.root,sel).p;let orang=[sp?p.s.find(m=>m.id===sp):p];
     if($('ikut').checked){orang=[];(function kumpul(q){orang.push(q,...q.s);q.c.forEach(kumpul)})(p)}
@@ -287,7 +308,7 @@ $('m').onpointermove=e=>{
   const dx=e.clientX-seret.x,dy=e.clientY-seret.y;
   if(!seret.jalan&&Math.hypot(dx,dy)<5)return;
   seret.jalan=true;
-  seret.daftar.forEach(a=>{a.o[a.kx]=Math.round(a.x+dx/zoom);if(a.ky)a.o[a.ky]=Math.round(a.y+dy/zoom)});
+  seret.daftar.forEach(a=>{if(a.kx)a.o[a.kx]=Math.round(a.x+dx/zoom);if(a.ky)a.o[a.ky]=Math.round(a.y+dy/zoom)});
   gambar();
 };
 $('m').onpointerup=$('m').onpointercancel=e=>{
@@ -297,6 +318,14 @@ $('m').onpointerup=$('m').onpointercancel=e=>{
 };
 const bersihGaris=p=>{delete p.gr;delete p.lx;p.s.forEach(m=>{delete m.gx;delete m.gy});p.c.forEach(bersihGaris)};
 $('rapig').onclick=()=>{if(!confirm('Kembalikan semua garis ke bentuk semula?'))return;bersihGaris(D.root);update()};
+function garisBaru(v){
+  const m=$('m'),b=m.firstElementChild.viewBox.baseVal;
+  const cx=Math.round(b.x+Math.min(b.width,(m.scrollLeft+m.clientWidth/2)/zoom)),cy=Math.round(b.y+Math.min(b.height,(m.scrollTop+m.clientHeight/2)/zoom));
+  gsel={v,x:v?cx:cx-100,y:v?cy-100:cy,p:200,w:$('gw').value};(D.garisku=D.garisku||[]).push(gsel);update();
+}
+$('gh').onclick=()=>garisBaru(0);$('gv').onclick=()=>garisBaru(1);
+$('gw').onchange=()=>{if(gsel){gsel.w=$('gw').value;update()}};
+$('gx').onclick=()=>{const i=(D.garisku||[]).indexOf(gsel);if(i<0)return alert('Klik dulu garis buatan yang ingin dihapus.');D.garisku.splice(i,1);gsel=null;update()};
 $('urung').onclick=()=>{if((D.hapus||[]).length){D.hapus.pop();update()}};
 $('semua').onclick=()=>{delete D.hapus;update()};
 $('rapi').onclick=()=>{
@@ -371,7 +400,7 @@ $('hapus').onclick=()=>{
   if(!confirm('Hapus '+p.n+' beserta seluruh keturunannya?'))return;
   par.c=par.c.filter(c=>c!==p);sel=par.id;isiForm();update();
 };
-$('baru').onclick=()=>{if(!confirm('Hapus semua data dan mulai dari kosong?'))return;D.root=P('Nama leluhur');sel=D.root.id;isiForm();update();pas()};
+$('baru').onclick=()=>{if(!confirm('Hapus semua data dan mulai dari kosong?'))return;D.root=P('Nama leluhur');delete D.garisku;delete D.hapus;sel=D.root.id;isiForm();update();pas()};
 $('plus').onclick=()=>skala(zoom*1.25);$('min').onclick=()=>skala(zoom/1.25);$('pas').onclick=pas;$('cetak').onclick=()=>print();
 function unduh(blob,nama){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nama;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 $('simpan').onclick=()=>unduh(new Blob([JSON.stringify(D,(k,v)=>k[0]==='_'?undefined:v)],{type:'application/json'}),'data-silsilah.json');
@@ -381,7 +410,7 @@ $('buka').onchange=async e=>{
   e.target.value='';
 };
 $('png').onclick=()=>{
-  const s=$('m').firstElementChild.cloneNode(true);s.setAttribute('width',W);s.setAttribute('height',H);
+  const s=$('m').firstElementChild.cloneNode(true);s.setAttribute('width',W);s.setAttribute('height',H);s.querySelectorAll('[data-h]').forEach(e=>e.remove());
   const img=new Image();
   img.onload=()=>{const k=Math.min(2,12000/W,12000/H,Math.sqrt(4e7/(W*H))),c=document.createElement('canvas');
     c.width=W*k;c.height=H*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);

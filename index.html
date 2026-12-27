@@ -109,7 +109,7 @@ function find(p,id,par=null){if(p.id===id)return{p,par};for(const c of p.c){cons
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 
 const CW=136,CH=152,GAP=24,LV=215;
-const lebar=m=>(m.ortu||[]).length?2*CW+12:CW;
+const lebar=m=>(m.ortu||[]).length?2*CW+80:CW;
 const own=p=>p.s.reduce((t,m)=>t+12+lebar(m),CW);
 const WARNA=['#f6cf7a','#ff8fc4','#7fd4ff','#ffffff','#ffa04d'];
 const sebutan=p=>p.g==='L'?'Istri':'Suami';
@@ -157,17 +157,17 @@ function gambar(){
     p.s.forEach((m,i)=>{let bx=B[i].x,by=B[i].y;(m.ortu||[]).forEach((o,t)=>{
       const x=B[i].x+(o.dx||0),yy=B[i].y-LV*(t+1)+(o.dy||0), info=p.id+'|'+m.id+'|'+t;
       const sebut=t?['Kakek','Nenek']:['Ayah','Ibu'];
-      const orang=[[o.a,'L',sebut[0]],[o.i,'P',sebut[1]]].filter(a=>a[0]);
-      const px=orang.map((_,j)=>x+(orang.length>1?(j?1:-1)*(CW+12)/2:0));
-      garis+=jalur(`M${x} ${yy+120}V${(yy+150+by)/2}H${bx}V${by+4}`,'#f6cf7a',5,'o|'+info);
-      if(orang.length>1)garis+=jalur(`M${px[0]} ${yy+120}H${px[1]}`,'#f6cf7a',6,'o|'+info+'|p');
-      let kartuOrtu='';
-      orang.forEach(([nama,g,ket],j)=>{
-        geser({},px[j],yy);
-        kartuOrtu+=kartu({id:''},px[j],yy,Math.max(0,gen-t-1),nama,g,'',ket,k+'o'+i+'-'+t+'-'+j,'',t?'(Kakek dan nenek)':'(Orang tua)').replace('data-id="" data-sp=""','');
+      const orang=[[o.a,'L',sebut[0],'a'],[o.i,'P',sebut[1],'b']].filter(a=>a[0]);
+      // tiap kartu punya posisi sendiri: ax/ay untuk ayah, bx/by untuk ibu
+      const K=orang.map((a,j)=>({x:x+(orang.length>1?(j?1:-1)*(CW+80)/2:0)+(o[a[3]+'x']||0),y:yy+(o[a[3]+'y']||0)}));
+      const tx=K.reduce((n,q)=>n+q.x,0)/K.length, ty=Math.max(...K.map(q=>q.y));
+      garis+=jalur(`M${tx} ${ty+120}V${(ty+150+by)/2}H${bx}V${by+4}`,'#f6cf7a',5,'o|'+info);
+      if(K.length>1)garis+=jalur(`M${K[0].x} ${K[0].y+120}H${tx}V${K[1].y+120}H${K[1].x}`,'#f6cf7a',6,'o|'+info+'|p');
+      orang.forEach(([nama,g,ket,h],j)=>{
+        geser({},K[j].x,K[j].y);
+        isi+=`<g data-o="${esc(info+'|'+h)}">${kartu({id:''},K[j].x,K[j].y,Math.max(0,gen-t-1),nama,g,'',ket,k+'o'+i+'-'+t+'-'+h,'',t?'(Kakek dan nenek)':'(Orang tua)').replace('data-id="" data-sp=""','')}</g>`;
       });
-      isi+=`<g data-o="${esc(info)}">${kartuOrtu}</g>`;
-      bx=x;by=yy+116;
+      bx=tx;by=ty+116;
     })});
     let x=cx-p._k/2;
     const anak=urut(p), titik=anak.map(c=>{const a=x+c._w/2-own(c)/2+CW/2;taruh(c,x,gen+1);x+=c._w+GAP;return{x:a+(c.dx||0),y:Y[gen+1]+(c.dy||0)}});
@@ -248,8 +248,8 @@ $('m').onpointerdown=e=>{
   const g=e.target.closest('[data-id]'), garis=e.target.closest('[data-g]'), kotak=e.target.closest('[data-o]');
   let daftar;
   if(kotak){
-    const [id,sp,t]=kotak.getAttribute('data-o').split('|');sel=id;isiForm(sp);gambar();
-    daftar=[{o:find(D.root,id).p.s.find(m=>m.id===sp).ortu[+t],kx:'dx',ky:'dy'}];
+    const [id,sp,t,h]=kotak.getAttribute('data-o').split('|');sel=id;isiForm(sp);gambar();
+    daftar=[{o:find(D.root,id).p.s.find(m=>m.id===sp).ortu[+t],kx:h+'x',ky:h+'y'}];
   }else if(g){
     sel=g.getAttribute('data-id');const sp=g.getAttribute('data-sp');isiForm(sp);gambar();
     const p=find(D.root,sel).p;let orang=[sp?p.s.find(m=>m.id===sp):p];
@@ -288,7 +288,7 @@ $('urung').onclick=()=>{if((D.hapus||[]).length){D.hapus.pop();update()}};
 $('semua').onclick=()=>{delete D.hapus;update()};
 $('rapi').onclick=()=>{
   if(!confirm('Kembalikan semua kartu ke posisi otomatis?'))return;
-  bersihGaris(D.root);(function bersih(p){[p,...p.s,...p.s.flatMap(m=>m.ortu||[])].forEach(o=>{delete o.dx;delete o.dy});p.c.forEach(bersih)})(D.root);update();pas();
+  bersihGaris(D.root);(function bersih(p){[p,...p.s,...p.s.flatMap(m=>m.ortu||[])].forEach(o=>{for(const k of ['dx','dy','ax','ay','bx','by'])delete o[k]});p.c.forEach(bersih)})(D.root);update();pas();
 };
 for(const k of ['judul','sub','moto'])$(k).oninput=e=>{D[k]=e.target.value;update()};
 for(const k of ['n','g','l'])$(k).oninput=e=>{const p=find(D.root,sel).p;p[k]=e.target.value;menuPasangan(p);update()};

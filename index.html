@@ -16,6 +16,7 @@ button,.file{display:inline-block;margin:6px 3px 0 0;padding:8px 11px;border:0;b
 button.alt,.file{background:#8a5421}button.del{background:#b3261e}
 .file input{display:none}
 g[data-id]{touch-action:none;user-select:none;cursor:move}
+[data-g]{touch-action:none;cursor:move}[data-g]:hover path+path{stroke:#d6231c}
 .cek{font-weight:400}.cek input{width:auto;margin-right:6px}
 small{display:block;margin-top:4px}
 @media(max-width:760px){body{flex-direction:column;height:auto}aside{width:100%;border:0}main{height:75vh;flex:none}}
@@ -45,9 +46,9 @@ small{display:block;margin-top:4px}
   <button id="saudara">Tambah saudara</button>
 
   <h2>Geser posisi</h2>
-  <small>Tahan kartu pada bagan, lalu seret ke tempat baru.</small>
+  <small>Tahan kartu atau garis pada bagan, lalu seret. Garis mendatar bisa naik turun, garis tegak bisa ke kiri atau kanan.</small>
   <label class="cek"><input type="checkbox" id="ikut">Pasangan dan keturunan ikut bergeser</label>
-  <button class="alt" id="rapi">Kembalikan posisi otomatis</button>
+  <button class="alt" id="rapi">Kembalikan posisi otomatis</button><button class="alt" id="rapig">Rapikan garis saja</button>
 
   <h2 id="jp">Menu istri</h2>
   <small id="ket"></small>
@@ -127,6 +128,8 @@ function kartu(p,x,y,gen,n,g,f,ket,key,sp=''){
   return `<g data-id="${esc(p.id)}" data-sp="${esc(sp)}" >${avatar(x,y+46,g,f,gen,'k'+key)}<rect x="${x-CW/2}" y="${y+88}" width="${CW}" height="62" rx="9" fill="#ffe6a6" stroke="${pilih?'#d6231c':'#a8661f'}" stroke-width="${pilih?5:2.5}"/>${teks(n,x,y+110,16,CW-14,'font-weight="bold" fill="#3b2208"')}${teks(ket||'',x,y+127,11,CW-14,'fill="#3b2208"')}${teks('(Generasi ke-'+(gen+1)+')',x,y+142,11,CW-14,'fill="#3b2208"')}</g>`;
 }
 
+// garis terlihat + area sentuh lebar di bawahnya agar mudah diseret
+const jalur=(d,warna,tebal,info)=>`<g data-g="${esc(info)}" fill="none" stroke-linejoin="round"><path d="${d}" stroke="transparent" stroke-width="20"/><path d="${d}" stroke="${warna}" stroke-width="${tebal}"/></g>`;
 function gambar(){
   let garis='',cabang='',isi='',daun='',n=0,maxGen=0;
   ukur(D.root);
@@ -137,7 +140,8 @@ function gambar(){
     const cx=left+p._w/2,y=top+gen*LV,k=n++;
     const kiri=cx-own(p)/2+CW/2, banyak=p.s.length;
     const A=geser(p,kiri,y), B=p.s.map((m,i)=>geser(m,kiri+(i+1)*(CW+12),y));
-    B.forEach(b=>{const t=(A.x+b.x)/2;garis+=`M${A.x} ${A.y+120}H${t}V${b.y+120}H${b.x}`});
+    B.forEach((b,i)=>{const m=p.s[i],t=(A.x+b.x)/2+(m.gx||0),gy=m.gy||0;
+      garis+=jalur(`M${A.x} ${A.y+120}v${gy}H${t}V${b.y+120+gy}H${b.x}v${-gy}`,'#f6cf7a',6,'s|'+p.id+'|'+m.id)});
     isi+=kartu(p,A.x,A.y,gen,p.n,p.g,p.f,p.l,k+'a');
     p.s.forEach((m,i)=>isi+=kartu(p,B[i].x,B[i].y,gen,m.n,p.g==='L'?'P':'L',m.f,m.l||sebutan(p)+(banyak>1?' ke-'+(i+1):''),k+'s'+i,m.id));
     let x=cx-p._k/2;
@@ -147,11 +151,19 @@ function gambar(){
       if(!t.length)return;
       const b=m?B[j-1]:null;
       let dari=A.x,mulai=A.y+150,dasar=A.y+150;
-      if(b&&banyak===1){dari=(A.x+b.x)/2;mulai=(A.y+b.y)/2+120;dasar=Math.max(A.y,b.y)+150}
+      if(b&&banyak===1){const q=p.s[0];dari=(A.x+b.x)/2+(q.gx||0);mulai=(A.y+b.y)/2+120+(q.gy||0);dasar=Math.max(A.y,b.y)+150}
       else if(b){dari=b.x;mulai=dasar=b.y+150}
-      const tengah=dasar+(banyak>1?10+(j%5)*11:35), xs=t.map(a=>a.x);
-      const d=`M${dari} ${mulai}V${tengah}M${Math.min(dari,...xs)} ${tengah}H${Math.max(dari,...xs)}`+t.map(a=>`M${a.x} ${tengah}V${a.y+8}`).join('');
-      cabang+=`<path d="${d}" fill="none" stroke="${WARNA[banyak>1&&m?(j-1)%5:0]}" stroke-width="5" stroke-linejoin="round"/>`;
+      const key=m?m.id:'-', atur=(p.gr||{})[key]||{};
+      const tengah=dasar+(banyak>1?10+(j%5)*11:35)+(atur.y||0), turun=dari+(atur.x||0);
+      const warna=WARNA[banyak>1&&m?(j-1)%5:0];
+      const kids=anak.map((c,i)=>({c,a:titik[i]})).filter(k=>(p.s.find(q=>q.id===k.c.o)||null)===m);
+      const xs=kids.map(k=>k.a.x+(k.c.lx||0));
+      const info='c|'+p.id+'|'+key;
+      cabang+=jalur(atur.x?`M${dari} ${mulai}v12H${turun}V${tengah}`:`M${dari} ${mulai}V${tengah}`,warna,5,info);
+      cabang+=jalur(`M${Math.min(turun,...xs)} ${tengah}H${Math.max(turun,...xs)}`,warna,5,info);
+      kids.forEach(({c,a},i)=>{
+        cabang+=jalur(c.lx?`M${xs[i]} ${tengah}V${a.y-10}H${a.x}V${a.y+8}`:`M${a.x} ${tengah}V${a.y+8}`,warna,5,'a|'+c.id);
+      });
     });
   })(D.root,(total-D.root._w)/2,0);
   // saat kartu diseret, ukuran kanvas dikunci agar tampilan tidak melompat
@@ -168,7 +180,7 @@ function gambar(){
   $('m').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${W} ${H}" width="${W*zoom}" height="${H*zoom}">
 <rect x="${x0}" y="${y0}" width="${W}" height="${H}" fill="#bfe4fb"/><path d="M${x0} ${bw}V${bw-120}Q${x0+W*.25} ${bw-190} ${mid} ${bw-110}T${x0+W} ${bw-130}V${bw}Z" fill="#8cc63f"/>
 <path d="M${mid-90} ${bw-80}Q${mid-20} ${bw-150} ${mid-32} ${top+180}L${mid+32} ${top+180}Q${mid+20} ${bw-150} ${mid+90} ${bw-80}Z" fill="#8a5421"/>
-${daun}<path d="${garis}" fill="none" stroke="#f6cf7a" stroke-width="6" stroke-linejoin="round"/>${cabang}${isi}
+${daun}${garis}${cabang}${isi}
 ${papan(y0+18,115,760)}${teks(D.judul,mid,y0+70,40,710,'font-weight="bold" fill="#2b1704"')}${teks(D.sub,mid,y0+110,23,710,'font-style="italic" fill="#2b1704"')}
 ${papan(bw-72,52,820)}${teks(D.moto,mid,bw-39,20,780,'font-style="italic" font-weight="bold" fill="#2b1704"')}</svg>`;
 }
@@ -201,11 +213,22 @@ const pas=()=>skala(Math.min(1,$('m').clientWidth/W,$('m').clientHeight/H));
 
 let seret=null;
 $('m').onpointerdown=e=>{
-  const g=e.target.closest('[data-id]');if(!g||e.button||seret)return;
-  sel=g.getAttribute('data-id');const sp=g.getAttribute('data-sp');isiForm(sp);gambar();
-  const p=find(D.root,sel).p;let daftar=[sp?p.s.find(m=>m.id===sp):p];
-  if($('ikut').checked){daftar=[];(function kumpul(q){daftar.push(q,...q.s);q.c.forEach(kumpul)})(p)}
-  seret={id:e.pointerId,x:e.clientX,y:e.clientY,jalan:false,daftar:daftar.map(o=>({o,dx:o.dx||0,dy:o.dy||0}))};
+  if(e.button||seret)return;
+  const g=e.target.closest('[data-id]'), garis=e.target.closest('[data-g]');
+  let daftar;
+  if(g){
+    sel=g.getAttribute('data-id');const sp=g.getAttribute('data-sp');isiForm(sp);gambar();
+    const p=find(D.root,sel).p;let orang=[sp?p.s.find(m=>m.id===sp):p];
+    if($('ikut').checked){orang=[];(function kumpul(q){orang.push(q,...q.s);q.c.forEach(kumpul)})(p)}
+    daftar=orang.map(o=>({o,kx:'dx',ky:'dy'}));
+  }else if(garis){
+    const [jenis,id,key]=garis.getAttribute('data-g').split('|'), p=find(D.root,id).p;
+    if(jenis==='a')daftar=[{o:p,kx:'lx'}];
+    else if(jenis==='s')daftar=[{o:p.s.find(m=>m.id===key),kx:'gx',ky:'gy'}];
+    else{p.gr=p.gr||{};daftar=[{o:p.gr[key]=p.gr[key]||{},kx:'x',ky:'y'}]}
+  }else return;
+  daftar.forEach(a=>{a.x=a.o[a.kx]||0;a.y=a.o[a.ky]||0});
+  seret={id:e.pointerId,x:e.clientX,y:e.clientY,jalan:false,daftar};
   const v=$('m').firstElementChild.viewBox.baseVal;kunci=[v.x,v.y,v.width,v.height];
   $('m').setPointerCapture(e.pointerId);e.preventDefault();
 };
@@ -214,7 +237,7 @@ $('m').onpointermove=e=>{
   const dx=e.clientX-seret.x,dy=e.clientY-seret.y;
   if(!seret.jalan&&Math.hypot(dx,dy)<5)return;
   seret.jalan=true;
-  seret.daftar.forEach(a=>{a.o.dx=Math.round(a.dx+dx/zoom);a.o.dy=Math.round(a.dy+dy/zoom)});
+  seret.daftar.forEach(a=>{a.o[a.kx]=Math.round(a.x+dx/zoom);if(a.ky)a.o[a.ky]=Math.round(a.y+dy/zoom)});
   gambar();
 };
 $('m').onpointerup=$('m').onpointercancel=e=>{
@@ -222,9 +245,11 @@ $('m').onpointerup=$('m').onpointercancel=e=>{
   const jalan=seret.jalan;seret=null;kunci=null;
   if(jalan)update();else gambar();
 };
+const bersihGaris=p=>{delete p.gr;delete p.lx;p.s.forEach(m=>{delete m.gx;delete m.gy});p.c.forEach(bersihGaris)};
+$('rapig').onclick=()=>{if(!confirm('Kembalikan semua garis ke bentuk semula?'))return;bersihGaris(D.root);update()};
 $('rapi').onclick=()=>{
   if(!confirm('Kembalikan semua kartu ke posisi otomatis?'))return;
-  (function bersih(p){[p,...p.s].forEach(o=>{delete o.dx;delete o.dy});p.c.forEach(bersih)})(D.root);update();pas();
+  bersihGaris(D.root);(function bersih(p){[p,...p.s].forEach(o=>{delete o.dx;delete o.dy});p.c.forEach(bersih)})(D.root);update();pas();
 };
 for(const k of ['judul','sub','moto'])$(k).oninput=e=>{D[k]=e.target.value;update()};
 for(const k of ['n','g','l'])$(k).oninput=e=>{const p=find(D.root,sel).p;p[k]=e.target.value;menuPasangan(p);update()};
